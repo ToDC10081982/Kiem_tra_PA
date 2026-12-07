@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -93,8 +94,7 @@ namespace KiemTraPA.Web.Services
             switch (element)
             {
                 case Paragraph para:
-                    string text = para.InnerText;
-                    sb.AppendLine(text); // giu dong rong de giu dang doan van, de doc hon
+                    sb.AppendLine(GhepDongDoanVan(para)); // giu dong rong de giu dang doan van, de doc hon
                     break;
 
                 case Table table:
@@ -106,6 +106,77 @@ namespace KiemTraPA.Web.Services
                     sb.AppendLine();
                     break;
             }
+        }
+
+        /// <summary>
+        /// Ghep 1 doan van (<w:p>) thanh text, CO TACH DONG cho noi dung long
+        /// nhau ben trong (vd mot text box/Drawing noi tren trang bia - w:txbxContent
+        /// chua cac <w:p> RIENG nam long trong CHINH 1 <w:p> ngoai cung).
+        ///
+        /// Truoc day dung thang para.InnerText: OpenXml GOM CHUNG toan bo text long
+        /// nhau thanh 1 CHUOI DUY NHAT, KHONG chen xuong dong giua cac doan <w:p> long
+        /// nhau trong textbox. Phat hien bug thuc te 2026-12-07 (ho so that "PATC&BPAT
+        /// TBA 220kV BacNinh_3 - final.docx"): trang bia dang textbox/khung ve noi
+        /// (rat pho bien trong van ban hanh chinh VN) voi cac nhan "Dự án:", "Đơn vị
+        /// thi công:"... bi InnerText gom thanh MOT DONG DUY NHAT hang nghin ky tu,
+        /// nhan va gia tri dinh lien nhau khong co dau cach/xuong dong - lam hong HOAN
+        /// TOAN logic tim "nhan: gia tri" theo dong cua PhuongAnGoiYExtractor (ca
+        /// nhanh "cung dong" lan nhanh "tieu de rieng 1 dong" deu khong khop vi
+        /// khong con dong nao tach rieng nhan/gia tri nua).
+        ///
+        /// Ham nay thay the InnerText bang 1 vong duyet cay de quy: gap mot <w:p>
+        /// LONG NHAU (o bat ky do sau nao) thi KET THUC dong truoc do, xu ly doan
+        /// con nhu 1 "dong" rieng, roi tiep tuc dong moi cho phan con lai - giu
+        /// NGUYEN hanh vi cu (1 dong/doan) cho moi doan van BINH THUONG (khong co
+        /// gi long nhau ben trong), chi thay doi cho truong hop textbox/Drawing noi.
+        /// </summary>
+        private static string GhepDongDoanVan(DocumentFormat.OpenXml.OpenXmlElement para)
+        {
+            var dongs = new List<string>();
+            var dongHienTai = new StringBuilder();
+
+            void KetThucDong()
+            {
+                dongs.Add(dongHienTai.ToString());
+                dongHienTai.Clear();
+            }
+
+            void Duyet(DocumentFormat.OpenXml.OpenXmlElement node)
+            {
+                foreach (var child in node.ChildElements)
+                {
+                    switch (child)
+                    {
+                        case Text t:
+                            dongHienTai.Append(t.Text);
+                            break;
+                        case TabChar _:
+                            dongHienTai.Append('\t');
+                            break;
+                        case Break _:
+                            KetThucDong();
+                            break;
+                        case Paragraph nestedPara:
+                            KetThucDong();
+                            Duyet(nestedPara);
+                            KetThucDong();
+                            break;
+                        default:
+                            Duyet(child);
+                            break;
+                    }
+                }
+            }
+
+            Duyet(para);
+            KetThucDong();
+
+            // Bo dong rong o DAU/CUOI do qua trinh tach sinh ra (giu nguyen dong
+            // rong o GIUA, neu co, vi co the la chu dich cua nguoi soan van ban).
+            while (dongs.Count > 0 && dongs[0].Length == 0) dongs.RemoveAt(0);
+            while (dongs.Count > 0 && dongs[dongs.Count - 1].Length == 0) dongs.RemoveAt(dongs.Count - 1);
+
+            return string.Join(Environment.NewLine, dongs);
         }
     }
 }
