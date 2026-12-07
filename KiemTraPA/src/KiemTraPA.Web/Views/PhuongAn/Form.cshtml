@@ -83,13 +83,22 @@
             <div class="row g-3">
                 <div class="col-md-4">
                     <label class="form-label">Đội công tác <span class="text-danger">*</span></label>
-                    <select class="form-select" name="DoiCongTacId" required disabled="@(!coTheSua)">
-                        <option value="">-- Chọn đội công tác --</option>
-                        @foreach (var item in Model.DoiCongTacOptions)
+                    <div class="input-group">
+                        <select class="form-select" name="DoiCongTacId" required disabled="@(!coTheSua)">
+                            <option value="">-- Chọn đội công tác --</option>
+                            @foreach (var item in Model.DoiCongTacOptions)
+                            {
+                                <option value="@item.Value" selected="@(item.Value == m.DoiCongTacId ? "selected" : null)">@item.Text</option>
+                            }
+                        </select>
+                        @if (coTheSua && KiemTraPA.Web.Helpers.ClaimsHelper.CoVaiTro("Admin,NguoiDanhGia"))
                         {
-                            <option value="@item.Value" selected="@(item.Value == m.DoiCongTacId ? "selected" : null)">@item.Text</option>
+                            <button type="button" class="btn btn-outline-secondary" id="btnThemDoiCongTacNhanh" title="Chưa có trong danh mục? Thêm nhanh đội công tác mới">
+                                <i class="bi bi-plus-lg"></i>
+                            </button>
                         }
-                    </select>
+                    </div>
+                    <div class="form-text">Đội công tác là danh mục quản lý riêng - nếu tên nhà thầu/đội thi công trong file chưa có trong danh sách, bấm "+" để thêm nhanh.</div>
                 </div>
                 <div class="col-md-5">
                     <label class="form-label">Tên công việc <span class="text-danger">*</span></label>
@@ -269,6 +278,65 @@
     }
 </form>
 
+@if (coTheSua && KiemTraPA.Web.Helpers.ClaimsHelper.CoVaiTro("Admin,NguoiDanhGia"))
+{
+    <!-- Modal them nhanh Doi cong tac - ly do them (phan anh nguoi dung 2026-12-07): "Đội
+    công tác" la truong BAT BUOC nhung chi cho CHON tu danh muc co san (khong cho go tu
+    do), nen khi ten nha thau/don vi thi cong trich xuat duoc tu file (TrichXuatGoiY) CHUA
+    co trong danh muc, nguoi dung bi ket - khong co cach nao dien duoc truong bat buoc nay
+    ma khong roi man hinh sang Quan ly doi cong tac. Modal nay goi lai dung API
+    /DoiCongTac/Save da co san (Views/DoiCongTac/Index.cshtml) de tao nhanh 1 ban ghi toi
+    thieu roi chon luon vao dropdown, khong roi trang. -->
+    <div class="modal fade" id="modalThemDoiCongTacNhanh" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Thêm nhanh đội công tác</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-light border small mb-3">
+                        Chỉ nhập tối thiểu để chọn được ngay cho hồ sơ này. Vào màn
+                        <strong>Quản lý đội công tác</strong> sau để bổ sung đội trưởng, nhân sự...
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Tên đội công tác <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="DoiMoiTen" maxlength="255" required />
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Loại đội <span class="text-danger">*</span></label>
+                            <select class="form-select" id="DoiMoiLoaiDoi">
+                                <option value="NhaThau">Nhà thầu</option>
+                                <option value="NoiBo">Nội bộ</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Đơn vị</label>
+                            <select class="form-select" id="DoiMoiDonViId">
+                                <option value="">-- Chọn đơn vị --</option>
+                                @foreach (var item in Model.DonViOptions)
+                                {
+                                    if (!string.IsNullOrEmpty(item.Value))
+                                    {
+                                        <option value="@item.Value">@item.Text</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                    <button type="button" class="btn btn-primary" id="btnLuuDoiCongTacNhanh">
+                        <i class="bi bi-save"></i> Lưu và chọn
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @if (!Model.LaTaoMoi)
 {
     <div class="card kt-card mt-3">
@@ -434,6 +502,59 @@
                 };
             }
 
+            // Ten "Don vi thi cong" vua trich xuat nhung CHUA co trong danh muc Doi cong
+            // tac (xem timDoiCongTacKhop o tren) - dung de tu dien san vao modal "them
+            // nhanh" khi nguoi dung bam nut "+", khoi phai go lai tu dau.
+            var tenDoiGoiYChuaTao = '';
+
+            // Modal "them nhanh" Doi cong tac (xem ly do o comment HTML cua modal
+            // #modalThemDoiCongTacNhanh): goi lai dung API /DoiCongTac/Save da co san
+            // (dung cho ca man Quan ly doi cong tac rieng), chon luon ban ghi vua tao vao
+            // dropdown DoiCongTacId cua hồ sơ dang nhap, KHONG roi trang.
+            var modalThemDoiCongTacNhanh = document.getElementById('modalThemDoiCongTacNhanh');
+            if (modalThemDoiCongTacNhanh && window.bootstrap) {
+                var bsModalThemDoiCongTacNhanh = new bootstrap.Modal(modalThemDoiCongTacNhanh);
+
+                $('#btnThemDoiCongTacNhanh').on('click', function () {
+                    $('#DoiMoiTen').val(tenDoiGoiYChuaTao || '');
+                    $('#DoiMoiLoaiDoi').val('NhaThau');
+                    $('#DoiMoiDonViId').val('');
+                    bsModalThemDoiCongTacNhanh.show();
+                });
+
+                $('#btnLuuDoiCongTacNhanh').on('click', function () {
+                    var ten = $('#DoiMoiTen').val().trim();
+                    if (!ten) {
+                        if (window.showToast) window.showToast('Vui lòng nhập tên đội công tác.', 'warning', 180000);
+                        return;
+                    }
+
+                    var data = {
+                        Id: '0',
+                        Ten: ten,
+                        DonViId: $('#DoiMoiDonViId').val(),
+                        LoaiDoi: $('#DoiMoiLoaiDoi').val(),
+                        HieuLuc: true,
+                        NhanSuJson: '[]'
+                    };
+
+                    ajaxPostCoToken('@Url.Action("Save", "DoiCongTac")', data)
+                        .done(function (res) {
+                            if (res.success) {
+                                var $doiCongTacChon = $('select[name="DoiCongTacId"]');
+                                $doiCongTacChon.append($('<option>', { value: res.id, text: ten }));
+                                $doiCongTacChon.val(res.id);
+                                tenDoiGoiYChuaTao = '';
+                                bsModalThemDoiCongTacNhanh.hide();
+                                if (window.showToast) window.showToast('Đã thêm và chọn đội công tác "' + ten + '".', 'success', 5000);
+                            } else {
+                                if (window.showToast) window.showToast(res.message || 'Có lỗi xảy ra.', 'error', 180000);
+                            }
+                        })
+                        .fail(function () { if (window.showToast) window.showToast('Không thể kết nối tới server.', 'error', 180000); });
+                });
+            }
+
             // ===== Nhap nhanh tu 1 hoac nhieu file .docx/.pdf CUNG MOT phuong an (vi du:
             // PATC chinh + bien ban khao sat + so do - xem thuc te ho so mau, CLAUDE.md
             // muc 13 diem 2). Goi TrichXuatGoiY tuan tu cho tung file (KHONG goi dong thoi
@@ -497,6 +618,13 @@
                                     daDien.push('Đội công tác');
                                 } else if (ketQuaKhop.lyDoKhongChon) {
                                     canhBao.push(ketQuaKhop.lyDoKhongChon);
+                                    // Ghi nho de nut "+" (them nhanh doi cong tac) tu dien san
+                                    // ten, khoi nguoi dung phai go lai - chi ghi khi khop 0 ban
+                                    // ghi (truong hop "khop >=2" nguoi dung phai TU chon dung
+                                    // ban ghi co san, khong phai tao moi).
+                                    if (ketQuaKhop.lyDoKhongChon.indexOf('Không tìm thấy') === 0) {
+                                        tenDoiGoiYChuaTao = kq.nhaThauDoiTac;
+                                    }
                                 }
                             }
                             if (kq.toanVan) {
