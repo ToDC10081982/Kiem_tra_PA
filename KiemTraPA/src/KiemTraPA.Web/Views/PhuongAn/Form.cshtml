@@ -398,8 +398,8 @@
             // PATC chinh + bien ban khao sat + so do - xem thuc te ho so mau, CLAUDE.md
             // muc 13 diem 2). Goi TrichXuatGoiY tuan tu cho tung file (KHONG goi dong thoi
             // de tranh qua tai server), gop toan van lai co nhan ten file, goi y Ten cong
-            // viec/Dia diem lay tu file dau tien doc duoc (KHONG tu dien cac truong khac -
-            // xem comment Services\PhuongAnGoiYExtractor.cs) =====
+            // viec/Dia diem/Don vi thi cong lay tu file dau tien doc duoc (KHONG tu dien
+            // cac truong khac - xem comment Services\PhuongAnGoiYExtractor.cs) =====
             $('#fileNhapNhanh').on('change', function () {
                 var fileList = this.files;
                 if (!fileList || fileList.length === 0) return;
@@ -420,6 +420,7 @@
                             ketQuaTungFile.push({
                                 tenFile: file.name, success: !!res.success,
                                 tenCongViec: res.tenCongViec, diaDiem: res.diaDiem,
+                                nhaThauDoiTac: res.nhaThauDoiTac,
                                 toanVan: res.toanVan, message: res.message,
                                 nguon: res.nguon, canhBao: res.canhBao
                             });
@@ -432,6 +433,7 @@
                     var daDien = [];
                     var $ten = $('[name="TenCongViec"]');
                     var $diaDiem = $('[name="DiaDiem"]');
+                    var $nhaThau = $('[name="NhaThauDoiTac"]');
                     var toanVanGop = '';
                     var canhBao = [];
 
@@ -439,6 +441,7 @@
                         if (kq.success) {
                             if (kq.tenCongViec && !$ten.val() && daDien.indexOf('Tên công việc') === -1) { $ten.val(kq.tenCongViec); daDien.push('Tên công việc'); }
                             if (kq.diaDiem && !$diaDiem.val() && daDien.indexOf('Địa điểm') === -1) { $diaDiem.val(kq.diaDiem); daDien.push('Địa điểm'); }
+                            if (kq.nhaThauDoiTac && !$nhaThau.val() && daDien.indexOf('Đơn vị thi công') === -1) { $nhaThau.val(kq.nhaThauDoiTac); daDien.push('Đơn vị thi công'); }
                             if (kq.toanVan) {
                                 toanVanGop += (toanVanGop ? '\n\n' : '') + '--- Tệp: ' + kq.tenFile + ' ---\n' + kq.toanVan;
                             }

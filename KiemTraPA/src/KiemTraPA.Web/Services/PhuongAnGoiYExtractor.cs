@@ -11,6 +11,9 @@ namespace KiemTraPA.Web.Services
         /// <summary>Ngay lap/ky phuong an doc duoc trong van ban (dd/MM/yyyy), KHONG PHAI gio bat dau/ket thuc thi cong -
         /// van ban thuong chi ghi ngay lap, khong ghi gio bat dau/ket thuc cu the nen KHONG the goi y 2 truong nay.</summary>
         public string NgayLapGoiY { get; set; }
+        /// <summary>Ten cong ty/nha thau ghi o nhan "Đơn vị thi công" tren trang bia (anh xa sang
+        /// truong NhaThauDoiTac cua form - xem PhuongAnGoiYExtractor.TrichXuat).</summary>
+        public string NhaThauDoiTac { get; set; }
         public string ToanVanNoiDung { get; set; }
     }
 
@@ -60,8 +63,30 @@ namespace KiemTraPA.Web.Services
         // Tieu de dung rieng 1 dong (khong co dau ":" tren cung dong) - lay dong KE TIEP
         // khong rong lam gia tri. Vi du thuc te: dong "Công tác" rieng 1 dong, dong sau la
         // noi dung; hoac "Địa điểm thực hiện" rieng 1 dong, dong sau la ten TBA.
-        private static readonly string[] TieuDeCongTac = { "công tác", "tên công việc", "nội dung công việc" };
+        //
+        // "dự án" them vao 2026-12-07 sau khi phat hien bug thuc te voi ho so "PATC&BPAT
+        // TBA 220kV BacNinh_3 - final.docx": trang bia van ban dung mau "Dự án: <ten du
+        // an>" / "Gói thầu số X:" / "Hạng mục:" (KHONG dung nhan "Công tác"/"Tên công
+        // việc" nhu cac mau khac) - truoc khi sua, TenCongViec khong khop nhan nao trong
+        // mang nay nen vong lap doc het ca van ban (3043 doan) roi bat nham dong "V/v: Cam
+        // kết thực hiện đối với thông tin mang tính chất bảo mật." o MOT VAN BAN CAM KET
+        // BAO MAT dinh kem o cuoi file (khac hoan toan noi dung PATC chinh) lam Ten cong
+        // viec. "Dự án" la nhan dung voi du lieu that va nam o DAU van ban (truoc cac nhan
+        // khac trong duyet tu tren xuong) nen them vao se duoc uu tien tim thay truoc.
+        private static readonly string[] TieuDeCongTac = { "dự án", "công tác", "tên công việc", "nội dung công việc" };
         private static readonly string[] TieuDeDiaDiem = { "địa điểm", "địa điểm thực hiện" };
+
+        // "Đơn vị thi công" - nhan rieng 1 dong tren trang bia (gia tri o dong KE TIEP,
+        // thuong cach 1 dong trong - TimTheoNhan da tu bo qua dong rong khi tim dong ke
+        // tiep). Phat hien cung tu ho so BacNinh_3 final.docx that, 2026-12-07: dong "Đơn
+        // vị thi công: " chi co nhan (co dau ":" nhung KHONG co gia tri tren cung dong),
+        // gia tri "Công ty Cổ phần Công nghệ ITEKO" nam o dong thu 2 phia duoi. Anh xa ket
+        // qua nay sang truong NhaThauDoiTac cua form (CLAUDE.md muc 5.2 "nhà thầu/đối
+        // tác") - day la ten cong ty/nha thau, RUI RO THAP (khac voi cac phan doan an
+        // toan nhu "co dung USB/da sao luu..." van de cho AI cuc bo PhanTichAiGoiY).
+        private static readonly string[] TieuDeDonViThiCong = { "đơn vị thi công" };
+        private static readonly Regex RegexDonViThiCongCungDong = new Regex(
+            @"^\s*Đơn\s*vị\s*thi\s*công\s*[:\-]\s*(?<v>.+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         private static readonly Regex RegexBoSoThuTuDau = new Regex(
             @"^(?:[ivxlcdm]+|\d+)\s*[\.\)]\s*", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -83,6 +108,7 @@ namespace KiemTraPA.Web.Services
 
             ketQua.TenCongViec = TimTheoNhan(dongs, RegexVeViecCungDong, TieuDeCongTac);
             ketQua.DiaDiem = TimTheoNhan(dongs, RegexDiaDiemCungDong, TieuDeDiaDiem);
+            ketQua.NhaThauDoiTac = TimTheoNhan(dongs, RegexDonViThiCongCungDong, TieuDeDonViThiCong);
 
             // Ngay lap/ky + dia diem du phong (CHI dung dia diem du phong neu chua tim
             // duoc nhan "Dia diem:" ro rang o tren).

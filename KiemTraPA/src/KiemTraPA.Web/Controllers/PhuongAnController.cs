@@ -651,10 +651,10 @@ namespace KiemTraPA.Web.Controllers
         }
 
         // POST: /PhuongAn/TrichXuatGoiY - nguoi dung chon file .docx o man Tao ho so (khi
-        // PhuongAnId CHUA TON TAI), tra ve goi y Ten cong viec/Dia diem/Ngay lap de dien
-        // san. Chi goi y - nguoi dung PHAI tu kiem tra lai va tu nhap het cac truong con
-        // lai (gio bat dau/ket thuc, cac buoc ke hoach, thong tin ANM) - xem ly do trong
-        // comment cua Services\PhuongAnGoiYExtractor.cs.
+        // PhuongAnId CHUA TON TAI), tra ve goi y Ten cong viec/Dia diem/Ngay lap/Nha thau
+        // (Don vi thi cong) de dien san. Chi goi y - nguoi dung PHAI tu kiem tra lai va tu
+        // nhap het cac truong con lai (gio bat dau/ket thuc, cac buoc ke hoach, thong tin
+        // ANM) - xem ly do trong comment cua Services\PhuongAnGoiYExtractor.cs.
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async System.Threading.Tasks.Task<JsonResult> TrichXuatGoiY(HttpPostedFileBase file)
@@ -789,6 +789,7 @@ namespace KiemTraPA.Web.Controllers
                                 tenCongViec = goiYOcr.TenCongViec,
                                 diaDiem = goiYOcr.DiaDiem,
                                 ngayLapGoiY = goiYOcr.NgayLapGoiY,
+                                nhaThauDoiTac = goiYOcr.NhaThauDoiTac,
                                 toanVan = goiYOcr.ToanVanNoiDung,
                                 nguon = "OCR",
                                 canhBao = canhBaoOcrDuPhong
@@ -813,6 +814,7 @@ namespace KiemTraPA.Web.Controllers
                     tenCongViec = goiY.TenCongViec,
                     diaDiem = goiY.DiaDiem,
                     ngayLapGoiY = goiY.NgayLapGoiY,
+                    nhaThauDoiTac = goiY.NhaThauDoiTac,
                     toanVan = goiY.ToanVanNoiDung,
                     nguon = "TrichXuatTrucTiep"
                 });
