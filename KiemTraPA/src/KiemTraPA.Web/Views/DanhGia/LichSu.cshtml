@@ -1,0 +1,118 @@
+@model KiemTraPA.Web.Models.LichSuViewModel
+@using KiemTraPA.Web.Services
+@using KiemTraPA.Web.Models
+@{
+    ViewBag.Title = "Lịch sử đánh giá " + Model.MaHoSo;
+    bool coQuyenDanhGia = ViewBag.CoQuyenDanhGia == true;
+    bool coDangMo = ViewBag.CoDanhGiaDangMo == true;
+    string trangThaiPA = ViewBag.TrangThaiPhuongAn as string;
+}
+
+<style>
+    .ls-table { width:100%; border-collapse:collapse; font-size:13px; margin-bottom:16px; }
+    .ls-table th, .ls-table td { border:1px solid #dde3ec; padding:6px 8px; vertical-align:top; }
+    .ls-table th { background:#eef2f7; }
+    .ls-table tr.thay-doi td { background:#fffaf0; }
+    .ls-wrap { overflow-x:auto; }
+    @@media (max-width: 768px) { .ls-table { font-size:12px; } }
+</style>
+
+@Html.Partial("_CanhBaoDeXuat")
+
+@if (TempData["Loi"] != null) { <div class="alert alert-danger">@TempData["Loi"]</div> }
+@if (TempData["ThongBao"] != null) { <div class="alert alert-info">@TempData["ThongBao"]</div> }
+
+<h4>Lịch sử đánh giá — Hồ sơ @Model.MaHoSo</h4>
+<p><b>Đội công tác:</b> @Model.TenDoiCongTac · <b>Công việc:</b> @Model.TenCongViec · <b>Trạng thái hồ sơ:</b> @trangThaiPA</p>
+
+@if (coQuyenDanhGia)
+{
+    using (Html.BeginForm("BatDauDanhGia", "DanhGia", FormMethod.Post))
+    {
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="phuongAnId" value="@Model.PhuongAnId" />
+        <button type="submit" class="btn btn-primary" style="margin-bottom:12px">
+            @(coDangMo ? "Tiếp tục lần đánh giá đang mở" : "Bắt đầu đánh giá mới")
+        </button>
+    }
+}
+
+@if (!Model.CacLan.Any())
+{
+    <p class="text-muted">Hồ sơ chưa được đánh giá lần nào.</p>
+}
+else
+{
+    <div class="ls-wrap">
+        <table class="ls-table">
+            <thead>
+                <tr>
+                    <th>Lần</th><th>Ngày đánh giá</th><th>Người đánh giá</th><th>Trạng thái</th>
+                    <th>NT</th><th>Nặng</th><th>Nhẹ</th><th>Kết luận</th><th>Duyệt</th><th>Bộ tiêu chí</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var l in Model.CacLan)
+                {
+                    <tr>
+                        <td>@l.LanDanhGia</td>
+                        <td>@l.NgayDanhGia</td>
+                        <td>@l.TenNguoiDanhGia</td>
+                        <td>@TrangThaiDanhGia.TenHienThi(l.TrangThai)</td>
+                        <td><span class="badge badge-nghiem-trong">@l.SoNghiemTrong</span></td>
+                        <td><span class="badge badge-nang">@l.SoNang</span></td>
+                        <td><span class="badge badge-nhe">@l.SoNhe</span></td>
+                        <td><span class="badge @KetLuanDanhGia.CssBadge(l.KetLuan)">@KetLuanDanhGia.TenHienThi(l.KetLuan)</span></td>
+                        <td>@l.TenNguoiDuyet @l.NgayDuyet</td>
+                        <td>v@(l.PhienBanTieuChi)</td>
+                        <td><a href="@Url.Action("KetQua", new { danhGiaId = l.Id })">Xem</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    if (Model.CacLan.Count > 1)
+    {
+        <h5>So sánh kết quả từng tiêu chí giữa các lần nộp (dòng tô màu: có thay đổi)</h5>
+        <p class="text-muted" style="font-size:12px">Mức hiển thị là mức người đánh giá xác nhận (trước điều chỉnh nâng bậc).</p>
+        <div class="ls-wrap">
+            <table class="ls-table">
+                <thead>
+                    <tr>
+                        <th>Mã</th><th>Tiêu chí</th>
+                        @foreach (var l in Model.CacLan) { <th>Lần @l.LanDanhGia</th> }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var d in Model.SoSanh)
+                    {
+                        <tr class="@(d.CoThayDoi ? "thay-doi" : "")">
+                            <td>@d.Ma</td>
+                            <td>@d.NoiDung</td>
+                            @foreach (var l in Model.CacLan)
+                            {
+                                LichSuChiTietItem it;
+                                d.TheoLan.TryGetValue(l.Id, out it);
+                                <td>
+                                    @if (it == null)
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                    else
+                                    {
+                                        @KetQuaTieuChi.TenHienThi(it.KetQua)
+                                        if (!string.IsNullOrEmpty(it.MucDo))
+                                        {
+                                            <span class="badge @MucDoViPham.CssBadge(it.MucDo)">@MucDoViPham.TenHienThi(it.MucDo)</span>
+                                        }
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}

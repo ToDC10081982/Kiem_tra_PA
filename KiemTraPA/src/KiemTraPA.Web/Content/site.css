@@ -1,0 +1,237 @@
+/*
+ * site.css - style dung chung cho toan he thong KiemTraPA.
+ * Cac agent khac KHONG dinh nghia lai cac class badge-* / kt-* o day,
+ * ma tai su dung truc tiep trong view cua minh.
+ */
+
+:root {
+    --kt-primary: #0d6efd;
+    --kt-sidebar-bg: #121a2b;
+    --kt-sidebar-bg-hover: #1b2740;
+    --kt-sidebar-width: 260px;
+    --kt-header-height: 64px;
+    --kt-radius: 0.6rem;
+}
+
+body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background-color: #f4f6fa;
+    color: #212529;
+}
+
+/* ===================== Badge muc vi pham / ket luan (dung xuyen suot he thong) ===================== */
+.badge-nghiem-trong { background-color: #dc3545; color: #fff; }
+.badge-nang          { background-color: #fd7e14; color: #fff; }
+.badge-nhe            { background-color: #0dcaf0; color: #06212b; }
+.badge-khuyen-nghi    { background-color: #6c757d; color: #fff; }
+.badge-dat            { background-color: #198754; color: #fff; }
+.badge-dat-dieu-kien  { background-color: #ffc107; color: #332701; }
+.badge-khong-dat      { background-color: #dc3545; color: #fff; }
+
+.badge-nghiem-trong, .badge-nang, .badge-nhe, .badge-khuyen-nghi,
+.badge-dat, .badge-dat-dieu-kien, .badge-khong-dat {
+    display: inline-block;
+    padding: 0.35em 0.65em;
+    font-size: 0.8em;
+    font-weight: 600;
+    border-radius: 0.4rem;
+    white-space: nowrap;
+}
+
+/* ===================== Banner canh bao de xuat ===================== */
+.canh-bao-de-xuat {
+    background-color: #fff8e6;
+    border: 1px solid #ffe08a;
+    border-radius: var(--kt-radius);
+}
+.canh-bao-icon {
+    font-size: 1.3rem;
+    color: #d39e00;
+}
+
+/* ===================== Loading overlay dung chung ===================== */
+#loadingOverlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.65);
+    z-index: 1090;
+    display: none;
+    align-items: center;
+    justify-content: center;
+}
+#loadingOverlay.show {
+    display: flex;
+}
+
+/* ===================== App shell: sidebar + header + content ===================== */
+.kt-app-shell {
+    display: flex;
+    min-height: 100vh;
+}
+
+.kt-sidebar {
+    width: var(--kt-sidebar-width);
+    flex-shrink: 0;
+    background: var(--kt-sidebar-bg);
+    color: #cbd5e1;
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+}
+
+.kt-sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 1.1rem 1.25rem;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #fff;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+.kt-sidebar-brand i { color: var(--kt-primary); font-size: 1.4rem; }
+
+.kt-sidebar-menu {
+    list-style: none;
+    margin: 0;
+    padding: 0.75rem 0;
+    flex: 1;
+}
+.kt-sidebar-menu li a {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.65rem 1.25rem;
+    color: #cbd5e1;
+    text-decoration: none;
+    font-size: 0.93rem;
+    transition: background-color .15s ease, color .15s ease;
+}
+.kt-sidebar-menu li a:hover {
+    background: var(--kt-sidebar-bg-hover);
+    color: #fff;
+}
+.kt-sidebar-menu li a.active {
+    background: var(--kt-primary);
+    color: #fff;
+}
+.kt-sidebar-menu .kt-sidebar-section {
+    padding: 0.9rem 1.25rem 0.35rem;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: #64748b;
+}
+
+.kt-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.kt-header {
+    height: var(--kt-header-height);
+    background: #fff;
+    border-bottom: 1px solid #e5e9f0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 1.5rem;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+.kt-header-title h1 {
+    font-size: 1.15rem;
+    font-weight: 600;
+    margin: 0;
+}
+.kt-header-user {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+.kt-user-info { text-align: right; line-height: 1.2; }
+.kt-user-name { font-weight: 600; font-size: 0.9rem; }
+.kt-user-role { font-size: 0.75rem; color: #6c757d; }
+
+.kt-content {
+    padding: 1.5rem;
+    flex: 1;
+}
+
+/* ===================== Card / KPI ===================== */
+.kt-card {
+    border: 1px solid #e5e9f0;
+    border-radius: var(--kt-radius);
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+
+.kt-kpi-card {
+    border: 1px solid #e5e9f0;
+    border-radius: var(--kt-radius);
+    background: #fff;
+    padding: 1.1rem 1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+.kt-kpi-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.4rem;
+    color: #fff;
+    flex-shrink: 0;
+}
+.kt-kpi-value { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
+.kt-kpi-label { font-size: 0.8rem; color: #6c757d; }
+
+/* ===================== Trang dang nhap ===================== */
+.kt-login-body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #0d1b2a 0%, #1b2740 60%, #0d6efd 140%);
+    font-family: 'Inter', sans-serif;
+}
+.kt-login-wrap { width: 100%; max-width: 420px; padding: 1rem; }
+.kt-login-card {
+    background: #fff;
+    border-radius: 1rem;
+    padding: 2rem;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+}
+.kt-login-brand { text-align: center; margin-bottom: 1.5rem; }
+.kt-login-brand i { font-size: 2.4rem; color: var(--kt-primary); }
+.kt-login-brand h1 { font-size: 1.4rem; font-weight: 700; margin: 0.4rem 0 0.2rem; }
+.kt-login-brand p { font-size: 0.85rem; color: #6c757d; margin: 0; }
+.kt-login-footer { text-align: center; margin-top: 1rem; color: #6c757d; }
+
+/* ===================== Responsive ===================== */
+@media (max-width: 991.98px) {
+    .kt-sidebar {
+        position: fixed;
+        left: -100%;
+        top: 0;
+        height: 100vh;
+        z-index: 1050;
+        transition: left .2s ease;
+        display: flex !important;
+    }
+    .kt-sidebar.kt-sidebar-mobile-open {
+        left: 0;
+    }
+    .kt-content {
+        padding: 1rem;
+    }
+}

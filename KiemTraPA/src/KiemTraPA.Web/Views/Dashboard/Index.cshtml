@@ -1,0 +1,403 @@
+@model KiemTraPA.Web.Models.DashboardIndexViewModel
+@{
+    ViewBag.Title = "Dashboard";
+}
+
+<style>
+    /* Tai su dung .kt-kpi-card / .kt-kpi-icon / .kt-kpi-value / .kt-kpi-label da co trong
+       site.css. Chi them 2 class highlight (chua co san) va vai tinh chinh rieng cho trang. */
+    .kt-kpi-card-link { display: block; text-decoration: none; transition: box-shadow .15s ease, transform .15s ease; }
+    .kt-kpi-card-link:hover .kt-kpi-card { box-shadow: 0 .25rem .75rem rgba(0,0,0,.08); transform: translateY(-1px); }
+    .kt-kpi-highlight-warning { background-color: #fff8e1; border-color: #ffe08a; }
+    .kt-kpi-highlight-danger  { background-color: #fdecea; border-color: #f1aeb5; }
+    .sap-den-han-canhbao td { border-top-color: #dc3545 !important; }
+    .chart-card canvas { max-height: 260px; }
+
+    @@media (max-width: 576px) {
+        .kt-kpi-value { font-size: 1.4rem; }
+    }
+</style>
+
+<div class="container-fluid py-3">
+
+    @if (ViewBag.LoiTaiDuLieu != null)
+    {
+        <div class="alert alert-warning">@ViewBag.LoiTaiDuLieu</div>
+    }
+
+    <!-- ===================== Bo loc ===================== -->
+    <div class="card shadow-sm mb-3">
+        <div class="card-body">
+            <div class="row g-2 align-items-end">
+                <div class="col-6 col-md-3">
+                    <label class="form-label small text-muted mb-1" for="filterTuNgay">Từ ngày</label>
+                    <input type="text" class="form-control form-control-sm" id="filterTuNgay" value="@Model.Filter.TuNgay" placeholder="dd/MM/yyyy" autocomplete="off" />
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small text-muted mb-1" for="filterDenNgay">Đến ngày</label>
+                    <input type="text" class="form-control form-control-sm" id="filterDenNgay" value="@Model.Filter.DenNgay" placeholder="dd/MM/yyyy" autocomplete="off" />
+                </div>
+                <div class="col-8 col-md-4">
+                    <label class="form-label small text-muted mb-1" for="filterDonViId">Đơn vị</label>
+                    <select id="filterDonViId" class="form-select form-select-sm">
+                        @foreach (var item in Model.DonViOptions)
+                        {
+                            <option value="@item.Value" selected="@(item.Selected ? "selected" : null)">@item.Text</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-12 col-md-2 d-flex gap-2">
+                    <button type="button" id="btnApDungFilter" class="btn btn-primary btn-sm flex-fill">Áp dụng</button>
+                    <button type="button" id="btnDatLaiFilter" class="btn btn-outline-secondary btn-sm flex-fill">Đặt lại</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== 4 KPI card ===================== -->
+    <div class="row g-3 mb-3">
+        <div class="col-12 col-sm-6 col-lg-3">
+            <a href="#" id="kpiCardTongHoSo" class="kt-kpi-card-link">
+                <div class="kt-kpi-card h-100">
+                    <div class="kt-kpi-icon bg-primary"><i class="bi bi-folder2-open"></i></div>
+                    <div>
+                        <div class="kt-kpi-value" id="kpiTongHoSo">@Model.Kpi.TongHoSo</div>
+                        <div class="kt-kpi-label">Tổng hồ sơ</div>
+                    </div>
+                </div>
+            </a>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3">
+            <a href="#" id="kpiCardChoDanhGia" class="kt-kpi-card-link">
+                <div class="kt-kpi-card h-100" id="cardChoDanhGia">
+                    <div class="kt-kpi-icon bg-warning"><i class="bi bi-hourglass-split"></i></div>
+                    <div>
+                        <div class="kt-kpi-value" id="kpiChoDanhGia">@Model.Kpi.SoChoDanhGia</div>
+                        <div class="kt-kpi-label">Chờ đánh giá</div>
+                    </div>
+                </div>
+            </a>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3">
+            <a href="#" id="kpiCardDaDuyet" class="kt-kpi-card-link">
+                <div class="kt-kpi-card h-100">
+                    <div class="kt-kpi-icon bg-success"><i class="bi bi-check2-circle"></i></div>
+                    <div>
+                        <div class="kt-kpi-value" id="kpiDaDuyet">@Model.Kpi.SoDaDuyet</div>
+                        <div class="kt-kpi-label">Đã duyệt</div>
+                    </div>
+                </div>
+            </a>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3">
+            <a href="#" id="kpiCardKhongDat" class="kt-kpi-card-link">
+                <div class="kt-kpi-card h-100" id="cardKhongDat">
+                    <div class="kt-kpi-icon bg-danger"><i class="bi bi-exclamation-triangle-fill"></i></div>
+                    <div>
+                        <div class="kt-kpi-value" id="kpiKhongDat">@Model.Kpi.SoKhongDatThangNay</div>
+                        <div class="kt-kpi-label">Không đạt tháng này</div>
+                    </div>
+                </div>
+            </a>
+        </div>
+    </div>
+
+    <!-- ===================== Ho so sap den han ===================== -->
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-1">
+            <strong>Hồ sơ sắp đến hạn</strong>
+            <span class="text-muted small">Chưa duyệt, sắp xếp theo thời gian thực hiện gần nhất — viền đỏ: dưới 24 giờ mà chưa có đánh giá</span>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0" id="tblSapDenHan">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Mã hồ sơ</th>
+                            <th>Công việc</th>
+                            <th>Đội công tác</th>
+                            <th>Đơn vị</th>
+                            <th>Thời gian thực hiện</th>
+                            <th>Hệ thống</th>
+                            <th>Trạng thái</th>
+                            <th>Đánh giá</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="tblSapDenHanBody">
+                        @if (Model.DanhSachSapDenHan.Count == 0)
+                        {
+                            <tr><td colspan="9" class="text-center text-muted py-3">Không có hồ sơ sắp đến hạn.</td></tr>
+                        }
+                        else
+                        {
+                            foreach (var hs in Model.DanhSachSapDenHan)
+                            {
+                                <tr class="@(hs.CanhBaoGap ? "table-danger sap-den-han-canhbao" : "")">
+                                    <td>@hs.MaHoSo</td>
+                                    <td>@hs.TenCongViec</td>
+                                    <td>@hs.TenDoiCongTac</td>
+                                    <td>@hs.TenDonVi</td>
+                                    <td>@hs.ThoiGianBatDau</td>
+                                    <td>@hs.LoaiHeThong</td>
+                                    <td>@hs.TrangThaiHienThi</td>
+                                    <td>
+                                        @if (hs.DaDanhGia)
+                                        {
+                                            <span class="badge bg-success">Đã có</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary">Chưa</span>
+                                        }
+                                    </td>
+                                    <td><a class="btn btn-sm btn-outline-primary" href="@Url.Content("~/DanhGia/BatDauDanhGia?phuongAnId=" + hs.Id)">Đánh giá ngay</a></td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== 2 chart chinh ===================== -->
+    <div class="row g-3 mb-3">
+        <div class="col-12 col-lg-5">
+            <div class="card shadow-sm h-100 chart-card">
+                <div class="card-header bg-white"><strong>Phân bố mức vi phạm</strong></div>
+                <div class="card-body"><canvas id="chartPhanBoMucViPham"></canvas></div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-7">
+            <div class="card shadow-sm h-100 chart-card">
+                <div class="card-header bg-white"><strong>Xu hướng theo tháng</strong></div>
+                <div class="card-body"><canvas id="chartXuHuongThang"></canvas></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== 2 chart nho ===================== -->
+    <div class="row g-3 mb-3">
+        <div class="col-12 col-lg-7">
+            <div class="card shadow-sm h-100 chart-card">
+                <div class="card-header bg-white"><strong>Top đội công tác vi phạm nhiều</strong></div>
+                <div class="card-body"><canvas id="chartTopDoi"></canvas></div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-5">
+            <div class="card shadow-sm h-100 chart-card">
+                <div class="card-header bg-white"><strong>Phân bố IT / OT</strong></div>
+                <div class="card-body"><canvas id="chartITOT"></canvas></div>
+            </div>
+        </div>
+    </div>
+
+    @Html.Partial("_CanhBaoDeXuat")
+</div>
+
+@section Scripts
+{
+    <script>
+        (function () {
+            "use strict";
+
+            var mau = {
+                nghiemTrong: "#dc3545",
+                nang: "#fd7e14",
+                nhe: "#6fb3e0",
+                dat: "#198754",
+                datCoDieuKien: "#ffc107",
+                khongDat: "#b02a37"
+            };
+
+            var bieuDo = {};
+
+            function taoUrl(goc, tham) {
+                var qs = Object.keys(tham)
+                    .filter(function (k) { return tham[k] !== null && tham[k] !== undefined && tham[k] !== ""; })
+                    .map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(tham[k]); })
+                    .join("&");
+                return qs ? (goc + "?" + qs) : goc;
+            }
+
+            function layFilterHienTai() {
+                return {
+                    tuNgay: document.getElementById("filterTuNgay").value,
+                    denNgay: document.getElementById("filterDenNgay").value,
+                    donViId: document.getElementById("filterDonViId").value
+                };
+            }
+
+            function capNhatLienKetKpi(f) {
+                document.getElementById("kpiCardTongHoSo").href = taoUrl("/PhuongAn", { TuNgay: f.tuNgay, DenNgay: f.denNgay, DonViId: f.donViId });
+                document.getElementById("kpiCardChoDanhGia").href = taoUrl("/PhuongAn", { TrangThai: "ChoDanhGia", DonViId: f.donViId });
+                document.getElementById("kpiCardDaDuyet").href = taoUrl("/PhuongAn", { TrangThai: "DaDuyet", TuNgay: f.tuNgay, DenNgay: f.denNgay, DonViId: f.donViId });
+                document.getElementById("kpiCardKhongDat").href = taoUrl("/PhuongAn", { KetLuan: "KhongDat", DonViId: f.donViId });
+            }
+
+            function doiCo(card, lopHighlight, dieuKien) {
+                if (!card) return;
+                if (dieuKien) card.classList.add(lopHighlight);
+                else card.classList.remove(lopHighlight);
+            }
+
+            function renderKpi(kpi) {
+                document.getElementById("kpiTongHoSo").textContent = kpi.TongHoSo;
+                document.getElementById("kpiChoDanhGia").textContent = kpi.SoChoDanhGia;
+                document.getElementById("kpiDaDuyet").textContent = kpi.SoDaDuyet;
+                document.getElementById("kpiKhongDat").textContent = kpi.SoKhongDatThangNay;
+                doiCo(document.getElementById("cardChoDanhGia"), "kt-kpi-highlight-warning", kpi.SoChoDanhGia > 0);
+                doiCo(document.getElementById("cardKhongDat"), "kt-kpi-highlight-danger", kpi.SoKhongDatThangNay > 0);
+            }
+
+            function thoat(s) {
+                var div = document.createElement("div");
+                div.textContent = s === null || s === undefined ? "" : String(s);
+                return div.innerHTML;
+            }
+
+            function renderSapDenHan(list) {
+                var body = document.getElementById("tblSapDenHanBody");
+                body.innerHTML = "";
+                if (!list || list.length === 0) {
+                    body.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-3">Không có hồ sơ sắp đến hạn.</td></tr>';
+                    return;
+                }
+                list.forEach(function (hs) {
+                    var tr = document.createElement("tr");
+                    if (hs.CanhBaoGap) tr.className = "table-danger sap-den-han-canhbao";
+                    tr.innerHTML =
+                        "<td>" + thoat(hs.MaHoSo) + "</td>" +
+                        "<td>" + thoat(hs.TenCongViec) + "</td>" +
+                        "<td>" + thoat(hs.TenDoiCongTac) + "</td>" +
+                        "<td>" + thoat(hs.TenDonVi) + "</td>" +
+                        "<td>" + thoat(hs.ThoiGianBatDau) + "</td>" +
+                        "<td>" + thoat(hs.LoaiHeThong) + "</td>" +
+                        "<td>" + thoat(hs.TrangThaiHienThi) + "</td>" +
+                        "<td>" + (hs.DaDanhGia ? '<span class="badge bg-success">Đã có</span>' : '<span class="badge bg-secondary">Chưa</span>') + "</td>" +
+                        '<td><a class="btn btn-sm btn-outline-primary" href="/DanhGia/BatDauDanhGia?phuongAnId=' + encodeURIComponent(hs.Id) + '">Đánh giá ngay</a></td>';
+                    body.appendChild(tr);
+                });
+            }
+
+            function renderDonutMucViPham(data) {
+                var ctx = document.getElementById("chartPhanBoMucViPham").getContext("2d");
+                var cfgData = {
+                    labels: ["Nghiêm trọng", "Nặng", "Nhẹ"],
+                    datasets: [{ data: [data.NghiemTrong, data.Nang, data.Nhe], backgroundColor: [mau.nghiemTrong, mau.nang, mau.nhe] }]
+                };
+                if (bieuDo.mucViPham) { bieuDo.mucViPham.data = cfgData; bieuDo.mucViPham.update(); return; }
+                bieuDo.mucViPham = new Chart(ctx, {
+                    type: "doughnut",
+                    data: cfgData,
+                    options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: "bottom" } } }
+                });
+            }
+
+            function renderXuHuong(list) {
+                var ctx = document.getElementById("chartXuHuongThang").getContext("2d");
+                var cfgData = {
+                    labels: list.map(function (x) { return x.Nhan; }),
+                    datasets: [
+                        { label: "Đạt", data: list.map(function (x) { return x.SoDat; }), backgroundColor: mau.dat },
+                        { label: "Đạt có điều kiện", data: list.map(function (x) { return x.SoDatCoDieuKien; }), backgroundColor: mau.datCoDieuKien },
+                        { label: "Không đạt", data: list.map(function (x) { return x.SoKhongDat; }), backgroundColor: mau.khongDat }
+                    ]
+                };
+                if (bieuDo.xuHuong) { bieuDo.xuHuong.data = cfgData; bieuDo.xuHuong.update(); return; }
+                bieuDo.xuHuong = new Chart(ctx, {
+                    type: "bar",
+                    data: cfgData,
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: true,
+                        scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } },
+                        plugins: { legend: { position: "bottom" } }
+                    }
+                });
+            }
+
+            function renderTopDoi(list) {
+                var ctx = document.getElementById("chartTopDoi").getContext("2d");
+                var cfgData = {
+                    labels: list.map(function (x) { return x.TenDoiCongTac; }),
+                    datasets: [
+                        { label: "Nghiêm trọng", data: list.map(function (x) { return x.SoNghiemTrong; }), backgroundColor: mau.nghiemTrong },
+                        { label: "Nặng", data: list.map(function (x) { return x.SoNang; }), backgroundColor: mau.nang }
+                    ]
+                };
+                if (bieuDo.topDoi) { bieuDo.topDoi.data = cfgData; bieuDo.topDoi.update(); return; }
+                bieuDo.topDoi = new Chart(ctx, {
+                    type: "bar",
+                    data: cfgData,
+                    options: {
+                        indexAxis: "y",
+                        responsive: true,
+                        maintainAspectRatio: true,
+                        scales: { x: { beginAtZero: true, ticks: { precision: 0 } } },
+                        plugins: { legend: { position: "bottom" } }
+                    }
+                });
+            }
+
+            function renderITOT(list) {
+                var ctx = document.getElementById("chartITOT").getContext("2d");
+                var map = { IT: 0, OT: 0, IT_OT: 0 };
+                (list || []).forEach(function (x) { map[x.LoaiHeThong] = x.SoLuong; });
+                var cfgData = {
+                    labels: ["OT", "IT", "IT + OT"],
+                    datasets: [{ data: [map.OT, map.IT, map.IT_OT], backgroundColor: ["#0d6efd", "#20c997", "#6610f2"] }]
+                };
+                if (bieuDo.itot) { bieuDo.itot.data = cfgData; bieuDo.itot.update(); return; }
+                bieuDo.itot = new Chart(ctx, {
+                    type: "doughnut",
+                    data: cfgData,
+                    options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: "bottom" } } }
+                });
+            }
+
+            function taiDuLieu() {
+                var f = layFilterHienTai();
+                capNhatLienKetKpi(f);
+                if (window.showLoading) window.showLoading();
+
+                var url = taoUrl("/Dashboard/GetChartData", f);
+                fetch(url, { credentials: "same-origin" })
+                    .then(function (res) { return res.json(); })
+                    .then(function (res) {
+                        if (!res.success) {
+                            if (window.showToast) window.showToast(res.message || "Không tải được dữ liệu.", "error", 180000);
+                            return;
+                        }
+                        renderKpi(res.data.Kpi);
+                        renderSapDenHan(res.data.SapDenHan);
+                        renderDonutMucViPham(res.data.PhanBoMucViPham);
+                        renderXuHuong(res.data.XuHuongThang);
+                        renderTopDoi(res.data.TopDoiViPham);
+                        renderITOT(res.data.PhanBoITOT);
+                    })
+                    .catch(function () {
+                        if (window.showToast) window.showToast("Lỗi tải dữ liệu Dashboard.", "error", 180000);
+                    })
+                    .finally(function () {
+                        if (window.hideLoading) window.hideLoading();
+                    });
+            }
+
+            document.getElementById("btnApDungFilter").addEventListener("click", taiDuLieu);
+            document.getElementById("btnDatLaiFilter").addEventListener("click", function () {
+                document.getElementById("filterTuNgay").value = "@Model.Filter.TuNgay";
+                document.getElementById("filterDenNgay").value = "@Model.Filter.DenNgay";
+                document.getElementById("filterDonViId").value = "";
+                taiDuLieu();
+            });
+
+            if (document.readyState === "loading") {
+                document.addEventListener("DOMContentLoaded", taiDuLieu);
+            } else {
+                taiDuLieu();
+            }
+        }());
+    </script>
+}

@@ -1,0 +1,183 @@
+@model KiemTraPA.Web.Models.DanhGiaViewModel
+@using KiemTraPA.Web.Services
+@using KiemTraPA.Web.Models
+@{
+    Layout = null;
+    var h = Model.Header;
+    var kq = Model.TinhToan;
+    bool xuatWord = ViewBag.XuatWord == true;
+    bool daDuyet = h.TrangThai == TrangThaiDanhGia.DaDuyet;
+    int soNT = daDuyet ? h.SoNghiemTrong : kq.SoNghiemTrong;
+    int soNang = daDuyet ? h.SoNang : kq.SoNang;
+    int soNhe = daDuyet ? h.SoNhe : kq.SoNhe;
+    var viPham = Model.ChiTiet.Where(c => c.KetQua == KetQuaTieuChi.KhongDat).ToList();
+}
+<!DOCTYPE html>
+@Html.Raw(xuatWord
+    ? "<html xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:w=\"urn:schemas-microsoft-com:office:word\" xmlns=\"http://www.w3.org/TR/REC-html40\">"
+    : "<html lang=\"vi\">")
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Biên bản đánh giá @h.MaHoSo</title>
+    @if (xuatWord)
+    {
+        @Html.Raw("<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->")
+    }
+    <style>
+        @@page { size: A4; margin: 2cm 1.5cm 2cm 2.5cm; }
+        body { font-family: "Times New Roman", Times, serif; font-size: 13pt; color: #000; background: #fff; margin: 0; }
+        .page { max-width: 19cm; margin: 0 auto; padding: 16px; }
+        .center { text-align: center; }
+        .quoc-hieu td { vertical-align: top; text-align: center; font-size: 12pt; }
+        h1 { font-size: 15pt; text-align: center; margin: 18px 0 4px; text-transform: uppercase; }
+        .sub { text-align: center; font-style: italic; margin-bottom: 12px; }
+        table.bb { width: 100%; border-collapse: collapse; font-size: 11pt; margin-top: 6px; }
+        table.bb th, table.bb td { border: 1px solid #000; padding: 4px 6px; vertical-align: top; }
+        table.bb th { background: #eee; }
+        table.bb tr.nhom td { background: #f3f3f3; font-weight: bold; }
+        .muc-NghiemTrong { color: #b00000; font-weight: bold; }
+        .muc-Nang { color: #c55a00; font-weight: bold; }
+        .muc-Nhe { color: #7a6a00; }
+        .muc-KhuyenNghi { color: #555; }
+        .canh-bao { border: 1px solid #000; padding: 6px 8px; font-size: 10.5pt; margin: 10px 0; }
+        .ky td { text-align: center; vertical-align: top; width: 50%; padding-top: 12px; }
+        .nhap { color: #b00000; font-weight: bold; text-align: center; border: 2px dashed #b00000; padding: 4px; margin: 8px 0; }
+        .toolbar { position: sticky; top: 0; background: #f7f7f7; border-bottom: 1px solid #ccc; padding: 8px 16px; font-family: Arial, sans-serif; font-size: 13px; }
+        .toolbar a, .toolbar button { margin-right: 8px; }
+        @@media print {
+            .no-print, .toolbar { display: none !important; }
+            .page { padding: 0; max-width: none; }
+            tr { page-break-inside: avoid; }
+        }
+    </style>
+</head>
+<body>
+    @if (!xuatWord)
+    {
+        <div class="toolbar no-print">
+            <button type="button" onclick="window.print()">In biên bản</button>
+            <a href="@Url.Action("XuatWord", new { danhGiaId = h.Id })">Xuất Word</a>
+            <a href="@Url.Action("KetQua", new { danhGiaId = h.Id })">Quay lại kết quả</a>
+        </div>
+    }
+    <div class="page">
+        <table class="quoc-hieu" style="width:100%">
+            <tr>
+                <td style="width:45%"><b>@(string.IsNullOrEmpty(h.TenDonVi) ? "ĐƠN VỊ" : h.TenDonVi.ToUpper())</b><br />———</td>
+                <td><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br /><b>Độc lập – Tự do – Hạnh phúc</b><br />———</td>
+            </tr>
+        </table>
+
+        <h1>Biên bản đánh giá phương án thi công<br />về An ninh mạng / An toàn thông tin</h1>
+        <div class="sub">Hồ sơ @h.MaHoSo — Lần đánh giá @h.LanDanhGia — Phiên bản bộ tiêu chí @h.PhienBanTieuChi</div>
+
+        @if (!daDuyet)
+        {
+            <div class="nhap">BẢN NHÁP — CHƯA ĐƯỢC LÃNH ĐẠO DUYỆT (@TrangThaiDanhGia.TenHienThi(h.TrangThai))</div>
+        }
+
+        <div class="canh-bao">
+            <b>Lưu ý:</b> Bảng phân loại mức vi phạm (Nghiêm trọng / Nặng / Nhẹ), quy tắc nâng bậc và quy tắc kết luận
+            dùng trong biên bản này là <b>ĐỀ XUẤT</b>, suy ra từ Phụ lục III, IV QĐ 1118/QĐ-EVN; chưa được Ban KHCN/ATTT
+            xác nhận chính thức. Tiêu chí đánh dấu "(ĐX)" là tiêu chí do nhóm đề xuất.
+        </div>
+
+        <p><b>I. THÔNG TIN HỒ SƠ</b></p>
+        <table class="bb">
+            <tr><td style="width:32%">Tên đội công tác</td><td>@h.TenDoiCongTac (@(h.LoaiDoi == "NhaThau" ? "Nhà thầu" : "Nội bộ"))@(string.IsNullOrEmpty(h.TruongDoi) ? "" : " — Đội trưởng: " + h.TruongDoi)</td></tr>
+            <tr><td>Công việc / địa điểm</td><td>@h.TenCongViec @(string.IsNullOrEmpty(h.DiaDiem) ? "" : " / " + h.DiaDiem)</td></tr>
+            <tr><td>Ngày giờ thực hiện</td><td>Từ @h.ThoiGianBatDau đến @h.ThoiGianKetThuc</td></tr>
+            <tr><td>Hệ thống tác động</td><td>@h.LoaiHeThong @(string.IsNullOrEmpty(h.CapDoHTTT) ? "" : "– cấp độ HTTT " + h.CapDoHTTT)</td></tr>
+            <tr><td>Truy cập từ xa / USB</td><td>@(h.TruyCapTuXa ? "Có" : "Không") / @(h.SuDungUSB ? "Có" : "Không")</td></tr>
+            <tr><td>Nhà thầu / đối tác</td><td>@h.NhaThauDoiTac</td></tr>
+            <tr><td>Kế hoạch thực hiện</td><td style="white-space:pre-line">@h.KeHoachTomTat</td></tr>
+        </table>
+        @if (Model.CacBuoc.Any())
+        {
+            <table class="bb">
+                <tr><th style="width:30px">STT</th><th>Nội dung</th><th>Thời gian</th><th>Phụ trách</th><th>Hệ thống / thiết bị / kết nối</th></tr>
+                @foreach (var b in Model.CacBuoc)
+                {
+                    <tr>
+                        <td class="center">@b.STT</td>
+                        <td>@b.NoiDung</td>
+                        <td>@b.ThoiGian</td>
+                        <td>@b.NguoiPhuTrach</td>
+                        <td>@string.Join(" / ", new[] { b.HeThongTacDong, b.ThietBiSuDung, b.KieuKetNoi }.Where(x => !string.IsNullOrEmpty(x)))</td>
+                    </tr>
+                }
+            </table>
+        }
+
+        <p><b>II. KẾT QUẢ ĐÁNH GIÁ THEO TIÊU CHÍ</b></p>
+        <table class="bb">
+            <tr>
+                <th style="width:70px">Mã</th>
+                <th>Tiêu chí</th>
+                <th style="width:80px">Kết quả</th>
+                <th style="width:80px">Mức</th>
+                <th style="width:120px">Căn cứ</th>
+                <th>Bằng chứng / Khuyến nghị</th>
+            </tr>
+            @foreach (var nhom in Model.TheoNhom)
+            {
+                <tr class="nhom"><td colspan="6">Nhóm @nhom.Nhom. @nhom.TenNhom</td></tr>
+                foreach (var ct in nhom.Items)
+                {
+                    <tr>
+                        <td>@ct.Ma</td>
+                        <td>@(ct.TenTieuChi + (ct.DeXuat ? " (ĐX)" : ""))</td>
+                        <td>@ct.KetQuaHienThi</td>
+                        <td class="muc-@ct.MucDo">@(ct.MucDoHienThi + (ct.DaNangBac ? " *" : ""))</td>
+                        <td>@ct.DieuKhoanCanCu</td>
+                        <td>
+                            @if (!string.IsNullOrEmpty(ct.BangChung)) { <div style="white-space:pre-line"><i>BC:</i> @ct.BangChung</div> }
+                            @if (!string.IsNullOrEmpty(ct.KhuyenNghi)) { <div style="white-space:pre-line"><i>KN:</i> @ct.KhuyenNghi</div> }
+                        </td>
+                    </tr>
+                }
+            }
+        </table>
+        @if (Model.ChiTiet.Any(c => c.DaNangBac))
+        {
+            <p style="font-size:10.5pt"><i>(*) Mức đã nâng 1 bậc theo quy tắc điều chỉnh (đề xuất): @(string.Join("; ", kq.LyDoModifierHoSo.Concat(Model.ChiTiet.Any(c => c.DaNangBac && (c.LyDoNangBac ?? "").Contains("(b)")) ? new[] { "(b) vi phạm lặp lại ở hồ sơ trước của cùng đội" } : new string[0])))</i></p>
+        }
+
+        <p><b>III. TỔNG HỢP VÀ KẾT LUẬN</b></p>
+        <table class="bb">
+            <tr><td style="width:32%">Số vi phạm Nghiêm trọng</td><td class="muc-NghiemTrong">@soNT</td></tr>
+            <tr><td>Số vi phạm Nặng</td><td class="muc-Nang">@soNang</td></tr>
+            <tr><td>Số vi phạm Nhẹ</td><td class="muc-Nhe">@soNhe</td></tr>
+            <tr><td>Số khuyến nghị</td><td>@kq.SoKhuyenNghi</td></tr>
+            @if (kq.SoChuaDuThongTin > 0)
+            {
+                <tr><td>Tiêu chí chưa đủ thông tin</td><td>@kq.SoChuaDuThongTin — @MucDoViPhamCalculator.CanhBaoThieuThongTin</td></tr>
+            }
+            <tr><td><b>Kết luận</b></td><td><b>@KetLuanDanhGia.TenHienThi(Model.KetLuanHienThi).ToUpper()</b>@(daDuyet ? "" : " (đề xuất, chờ duyệt)")</td></tr>
+            @if (daDuyet && !string.IsNullOrEmpty(h.GhiChuDuyet))
+            {
+                <tr><td>Ghi chú duyệt</td><td style="white-space:pre-line">@h.GhiChuDuyet</td></tr>
+            }
+        </table>
+
+        @if (viPham.Any())
+        {
+            <p><b>IV. YÊU CẦU SỬA ĐỔI PHƯƠNG ÁN</b></p>
+            <ol>
+                @foreach (var v in viPham.OrderBy(x => x.MucDo == MucDoViPham.NghiemTrong ? 0 : x.MucDo == MucDoViPham.Nang ? 1 : x.MucDo == MucDoViPham.Nhe ? 2 : 3))
+                {
+                    <li>[@v.MucDoHienThi] @v.Ma — @(string.IsNullOrEmpty(v.KhuyenNghi) ? v.TenTieuChi : v.KhuyenNghi)</li>
+                }
+            </ol>
+        }
+
+        <table class="ky" style="width:100%; margin-top:24px">
+            <tr>
+                <td><b>NGƯỜI ĐÁNH GIÁ</b><br /><i>(Ký, ghi rõ họ tên)</i><br /><br /><br /><br />@h.TenNguoiDanhGia<br />@h.NgayDanhGia</td>
+                <td><b>LÃNH ĐẠO DUYỆT</b><br /><i>(Ký, ghi rõ họ tên)</i><br /><br /><br /><br />@(daDuyet ? h.TenNguoiDuyet : "")<br />@(daDuyet ? h.NgayDuyet : "")</td>
+            </tr>
+        </table>
+    </div>
+</body>
+</html>

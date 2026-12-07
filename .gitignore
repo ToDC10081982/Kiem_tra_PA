@@ -1,0 +1,22 @@
+# Build output / NuGet
+[Bb]in/
+[Oo]bj/
+KiemTraPA/packages/
+*.user
+*.suo
+
+# Uploaded ho so / log thuc te (du lieu nghiep vu, khong phai ma nguon)
+KiemTraPA/src/KiemTraPA.Web/App_Data/Uploads/
+KiemTraPA/src/KiemTraPA.Web/App_Data/Logs/
+
+# Du lieu PA mau thuc te cua don vi (ho so cong viec thuc, khong phai ma nguon du an)
+Du_lieu_PA_mau/
+
+# File tam khi doc/giai nen de doi chieu quy dinh
+quy_dinh_ATTT/_*.txt
+quy_dinh_ATTT/*.tmp
+
+# IDE / OS
+.vs/
+*.DotSettings.user
+Thumbs.db

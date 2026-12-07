@@ -1,0 +1,188 @@
+@model KiemTraPA.Web.Models.DanhGiaViewModel
+@using KiemTraPA.Web.Services
+@using KiemTraPA.Web.Models
+@{
+    ViewBag.Title = "Kết quả đánh giá " + Model.Header.MaHoSo;
+    var h = Model.Header;
+    var kq = Model.TinhToan;
+    bool daDuyet = h.TrangThai == TrangThaiDanhGia.DaDuyet;
+    // Da duyet: so lieu/ket luan lay tu DB (ban chot). Chua duyet: so lieu tinh lai tu Calculator.
+    int soNT = daDuyet ? h.SoNghiemTrong : kq.SoNghiemTrong;
+    int soNang = daDuyet ? h.SoNang : kq.SoNang;
+    int soNhe = daDuyet ? h.SoNhe : kq.SoNhe;
+}
+
+<style>
+    .kq-header { background:#f7f9fc; border:1px solid #dde3ec; border-radius:6px; padding:12px 16px; margin-bottom:12px; }
+    .kq-header .row-info { display:flex; flex-wrap:wrap; gap:6px 24px; }
+    .kq-table { width:100%; border-collapse:collapse; font-size:13px; }
+    .kq-table th, .kq-table td { border:1px solid #dde3ec; padding:6px 8px; vertical-align:top; }
+    .kq-table th { background:#eef2f7; }
+    .kq-table tr.nhom td { background:#f3f5f9; font-weight:600; }
+    .kq-table tr.kq-KhongDat td:first-child { border-left:4px solid #c0392b; }
+    .kq-table tr.kq-ChuaDuThongTin td { background:#fffaf0; }
+    .kq-footer { margin-top:16px; border:1px solid #dde3ec; border-radius:6px; padding:12px 16px; }
+    .kq-footer .tong { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    .ket-luan { font-size:18px; padding:6px 14px; }
+    .khoi-duyet { margin-top:16px; border:1px solid #f0ad4e; border-radius:6px; padding:12px 16px; background:#fffdf5; }
+    .nang-bac { font-size:12px; color:#a33; }
+    @@media (max-width: 768px) {
+        .kq-table { font-size:12px; }
+        .kq-table .col-hide-sm { display:none; }
+    }
+</style>
+
+@Html.Partial("_CanhBaoDeXuat")
+
+@if (TempData["Loi"] != null) { <div class="alert alert-danger">@TempData["Loi"]</div> }
+@if (TempData["ThongBao"] != null) { <div class="alert alert-success">@TempData["ThongBao"]</div> }
+
+<div class="kq-header">
+    <h4 style="margin-top:0">Kết quả đánh giá ANM/ATTT — Hồ sơ @h.MaHoSo (lần @h.LanDanhGia)</h4>
+    <div class="row-info">
+        <div><b>Tên đội công tác:</b> @h.TenDoiCongTac (@(h.LoaiDoi == "NhaThau" ? "Nhà thầu" : "Nội bộ"))</div>
+        <div><b>Ngày giờ thực hiện:</b> @h.ThoiGianBatDau – @h.ThoiGianKetThuc</div>
+        <div><b>Công việc / địa điểm:</b> @h.TenCongViec @(string.IsNullOrEmpty(h.DiaDiem) ? "" : " / " + h.DiaDiem)</div>
+        <div><b>Hệ thống tác động:</b> @h.LoaiHeThong @(string.IsNullOrEmpty(h.CapDoHTTT) ? "" : "– cấp độ " + h.CapDoHTTT)</div>
+        <div><b>Đơn vị:</b> @h.TenDonVi</div>
+        <div><b>Trạng thái:</b> @TrangThaiDanhGia.TenHienThi(h.TrangThai)</div>
+        <div><b>Người đánh giá:</b> @h.TenNguoiDanhGia — @h.NgayDanhGia</div>
+        <div><b>Phiên bản bộ tiêu chí:</b> @h.PhienBanTieuChi</div>
+    </div>
+    <div style="margin-top:6px"><b>Kế hoạch thực hiện (tóm tắt):</b> <span style="white-space:pre-line">@h.KeHoachTomTat</span></div>
+    @if (Model.CacBuoc.Any())
+    {
+        <ol style="margin:6px 0 0 18px; padding:0">
+            @foreach (var b in Model.CacBuoc)
+            {
+                <li>@b.NoiDung @(string.IsNullOrEmpty(b.ThoiGian) ? "" : "(" + b.ThoiGian + ")") @(string.IsNullOrEmpty(b.NguoiPhuTrach) ? "" : "— " + b.NguoiPhuTrach)</li>
+            }
+        </ol>
+    }
+    @if (kq.LyDoModifierHoSo.Any())
+    {
+        <div class="nang-bac" style="margin-top:6px"><b>Điều chỉnh mức (đề xuất):</b> @string.Join("; ", kq.LyDoModifierHoSo). Mỗi vi phạm nâng tối đa 1 bậc.</div>
+    }
+</div>
+
+@if (kq.CoThieuThongTin)
+{
+    <div class="alert alert-warning"><b>@MucDoViPhamCalculator.CanhBaoThieuThongTin</b> — @kq.SoChuaDuThongTin tiêu chí "Chưa đủ thông tin".</div>
+}
+
+<table class="kq-table">
+    <thead>
+        <tr>
+            <th style="width:90px">Mã</th>
+            <th>Tiêu chí</th>
+            <th style="width:110px">Kết quả</th>
+            <th style="width:110px">Mức vi phạm</th>
+            <th class="col-hide-sm" style="width:170px">Điều khoản căn cứ</th>
+            <th class="col-hide-sm">Bằng chứng</th>
+            <th class="col-hide-sm">Khuyến nghị</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var nhom in Model.TheoNhom)
+        {
+            <tr class="nhom"><td colspan="7">Nhóm @nhom.Nhom. @nhom.TenNhom</td></tr>
+            foreach (var ct in nhom.Items)
+            {
+                <tr class="kq-@ct.KetQua">
+                    <td>@ct.Ma</td>
+                    <td>
+                        @ct.TenTieuChi
+                        @if (ct.DeXuat) { <span class="badge badge-khuyen-nghi">Đề xuất</span> }
+                    </td>
+                    <td>@ct.KetQuaHienThi</td>
+                    <td>
+                        @if (!string.IsNullOrEmpty(ct.MucDo))
+                        {
+                            <span class="badge @ct.MucDoCss">@ct.MucDoHienThi</span>
+                            if (ct.DaNangBac)
+                            {
+                                <div class="nang-bac" title="@ct.LyDoNangBac">(gốc: @MucDoViPham.TenHienThi(ct.MucDoGoc), đã nâng 1 bậc)</div>
+                            }
+                        }
+                    </td>
+                    <td class="col-hide-sm">@ct.DieuKhoanCanCu<br /><small class="text-muted">@ct.NguonApDung</small></td>
+                    <td class="col-hide-sm" style="white-space:pre-line">@ct.BangChung</td>
+                    <td class="col-hide-sm" style="white-space:pre-line">@ct.KhuyenNghi</td>
+                </tr>
+            }
+        }
+    </tbody>
+</table>
+
+<div class="kq-footer">
+    <div class="tong">
+        <b>Tổng hợp vi phạm (sau điều chỉnh mức):</b>
+        <span class="badge badge-nghiem-trong">Nghiêm trọng: @soNT</span>
+        <span class="badge badge-nang">Nặng: @soNang</span>
+        <span class="badge badge-nhe">Nhẹ: @soNhe</span>
+        <span class="badge badge-khuyen-nghi">Khuyến nghị: @kq.SoKhuyenNghi</span>
+    </div>
+    <div style="margin-top:10px">
+        <b>@(daDuyet ? "Kết luận (đã duyệt):" : "Kết luận đề xuất:")</b>
+        <span class="badge ket-luan @KetLuanDanhGia.CssBadge(Model.KetLuanHienThi)">@KetLuanDanhGia.TenHienThi(Model.KetLuanHienThi)</span>
+        @if (daDuyet)
+        {
+            <div style="margin-top:6px">Người duyệt: <b>@h.TenNguoiDuyet</b> — @h.NgayDuyet</div>
+            if (!string.IsNullOrEmpty(h.GhiChuDuyet))
+            {
+                <div>Ghi chú duyệt: <span style="white-space:pre-line">@h.GhiChuDuyet</span></div>
+            }
+            if (h.KetLuan != kq.KetLuanDeXuat)
+            {
+                <div class="nang-bac">Lãnh đạo đã đổi kết luận so với đề xuất của hệ thống (@KetLuanDanhGia.TenHienThi(kq.KetLuanDeXuat)).</div>
+            }
+        }
+    </div>
+    <div style="margin-top:12px">
+        <a class="btn btn-default" href="@Url.Action("BienBan", new { danhGiaId = h.Id })" target="_blank">Xuất biên bản (in)</a>
+        <a class="btn btn-default" href="@Url.Action("XuatWord", new { danhGiaId = h.Id })">Xuất Word</a>
+        <a class="btn btn-default" href="@Url.Action("LichSu", new { phuongAnId = h.PhuongAnId })">Lịch sử đánh giá</a>
+        @if (Model.CoTheSua)
+        {
+            <a class="btn btn-primary" href="@Url.Action("Checklist", new { danhGiaId = h.Id })">Sửa checklist</a>
+        }
+    </div>
+</div>
+
+@if (Model.CoQuyenDuyet)
+{
+    <div class="khoi-duyet">
+        <h5 style="margin-top:0">Duyệt kết luận</h5>
+        @using (Html.BeginForm("Duyet", "DanhGia", FormMethod.Post))
+        {
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="DanhGiaId" value="@h.Id" />
+            <div class="form-group">
+                <label>Kết luận</label>
+                <select name="KetLuan" class="form-control" style="max-width:300px">
+                    @foreach (var k in KetLuanDanhGia.TatCa)
+                    {
+                        <option value="@k" @(k == kq.KetLuanDeXuat ? "selected" : "")>@KetLuanDanhGia.TenHienThi(k)</option>
+                    }
+                </select>
+                <small class="text-muted">
+                    Đề xuất của hệ thống: <b>@KetLuanDanhGia.TenHienThi(kq.KetLuanDeXuat)</b>.
+                    @if (kq.ChoPhepDuyetDatCoDieuKien)
+                    {
+                        <text>Có vi phạm Nặng, không có Nghiêm trọng: được đổi sang "Đạt có điều kiện" nếu ghi rõ biện pháp thay thế được chấp nhận.</text>
+                    }
+                    else if (kq.SoNghiemTrong > 0)
+                    {
+                        <text>Có vi phạm Nghiêm trọng: bắt buộc "Không đạt".</text>
+                    }
+                    Không được nới lỏng kết luận ngoài trường hợp trên; đổi sang kết luận nghiêm hơn phải ghi lý do.
+                </small>
+            </div>
+            <div class="form-group">
+                <label>Ghi chú duyệt (biện pháp thay thế / lý do)</label>
+                <textarea name="GhiChuDuyet" class="form-control" rows="3" maxlength="1000"></textarea>
+            </div>
+            <button type="submit" class="btn btn-warning" onclick="return confirm('Xác nhận duyệt kết luận?');">Duyệt</button>
+        }
+    </div>
+}

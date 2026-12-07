@@ -1,0 +1,229 @@
+@{
+    ViewBag.Title = "Hồ sơ phương án";
+    var filter = ViewBag.Filter;
+    var doiCongTacOptions = ViewBag.DoiCongTacOptions;
+    var donViOptions = ViewBag.DonViOptions;
+    var trangThaiOptions = ViewBag.TrangThaiOptions;
+    var ketLuanOptions = ViewBag.KetLuanOptions;
+    var mucViPhamOptions = ViewBag.MucViPhamOptions;
+}
+@Html.AntiForgeryToken()
+
+<div class="kt-page-header d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0">Hồ sơ phương án thi công</h2>
+        <p class="text-muted mb-0">Kiểm tra phương án thi công, biện pháp an toàn về An ninh mạng / An toàn thông tin.</p>
+    </div>
+    <a href="@Url.Action("Form", "PhuongAn")" class="btn btn-primary">
+        <i class="bi bi-plus-lg"></i> Tạo hồ sơ mới
+    </a>
+</div>
+
+@Html.Partial("_CanhBaoDeXuat")
+
+<div class="card kt-card mb-3">
+    <div class="card-body">
+        <div class="row g-2 align-items-end">
+            <div class="col-6 col-md-3">
+                <label class="form-label small text-muted mb-1">Đội công tác</label>
+                <select id="filterDoiCongTacId" class="form-select form-select-sm">
+                    @foreach (var item in doiCongTacOptions)
+                    {
+                        <option value="@item.Value" selected="@(item.Selected ? "selected" : null)">@item.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small text-muted mb-1">Từ ngày</label>
+                <input type="text" id="filterTuNgay" class="form-control form-control-sm" value="@filter.TuNgay" placeholder="dd/MM/yyyy" autocomplete="off" />
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small text-muted mb-1">Đến ngày</label>
+                <input type="text" id="filterDenNgay" class="form-control form-control-sm" value="@filter.DenNgay" placeholder="dd/MM/yyyy" autocomplete="off" />
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small text-muted mb-1">Đơn vị</label>
+                <select id="filterDonViId" class="form-select form-select-sm">
+                    @foreach (var item in donViOptions)
+                    {
+                        <option value="@item.Value" selected="@(item.Selected ? "selected" : null)">@item.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-2">
+                <button type="button" id="btnLoc" class="btn btn-primary btn-sm w-100">
+                    <i class="bi bi-funnel"></i> Lọc
+                </button>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small text-muted mb-1">Trạng thái</label>
+                <select id="filterTrangThai" class="form-select form-select-sm">
+                    @foreach (var item in trangThaiOptions)
+                    {
+                        <option value="@item.Value" selected="@(item.Selected ? "selected" : null)">@item.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small text-muted mb-1">Kết luận</label>
+                <select id="filterKetLuan" class="form-select form-select-sm">
+                    @foreach (var item in ketLuanOptions)
+                    {
+                        <option value="@item.Value" selected="@(item.Selected ? "selected" : null)">@item.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small text-muted mb-1">Mức vi phạm</label>
+                <select id="filterMucViPham" class="form-select form-select-sm">
+                    @foreach (var item in mucViPhamOptions)
+                    {
+                        <option value="@item.Value" selected="@(item.Selected ? "selected" : null)">@item.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md-3 d-flex align-items-end">
+                <button type="button" id="btnDatLai" class="btn btn-outline-secondary btn-sm w-100">
+                    <i class="bi bi-x-circle"></i> Đặt lại bộ lọc
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card kt-card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table id="tblPhuongAn" class="table table-striped table-hover align-middle w-100">
+                <thead>
+                    <tr>
+                        <th>Mã hồ sơ</th>
+                        <th>Tên đội công tác</th>
+                        <th>Đơn vị</th>
+                        <th>Công việc / địa điểm</th>
+                        <th>Ngày giờ thực hiện</th>
+                        <th>Kế hoạch thực hiện</th>
+                        <th>Hệ thống</th>
+                        <th>Trạng thái</th>
+                        <th>Kết luận</th>
+                        <th>Vi phạm (NT/N/Nh)</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var tblPhuongAn;
+
+        function thoat(s) {
+            var div = document.createElement('div');
+            div.textContent = s === null || s === undefined ? '' : String(s);
+            return div.innerHTML;
+        }
+
+        $(function () {
+            tblPhuongAn = $('#tblPhuongAn').DataTable({
+                // Khong sap xep lai o client: server (sp_PhuongAn_GetList) da ORDER BY
+                // ThoiGianBatDau ASC (ho so sap toi han len tren). Cot "Ngay gio thuc
+                // hien" la text "dd/MM/yyyy HH:mm" nen sap xep chuoi o client se sai thu tu.
+                order: [],
+                columnDefs: [{ targets: 4, orderable: false }],
+                ajax: {
+                    url: '@Url.Action("GetList", "PhuongAn")',
+                    data: function (d) {
+                        d.doiCongTacId = $('#filterDoiCongTacId').val();
+                        d.tuNgay = $('#filterTuNgay').val();
+                        d.denNgay = $('#filterDenNgay').val();
+                        d.donViId = $('#filterDonViId').val();
+                        d.trangThai = $('#filterTrangThai').val();
+                        d.ketLuan = $('#filterKetLuan').val();
+                        d.mucViPham = $('#filterMucViPham').val();
+                    },
+                    dataSrc: function (json) {
+                        if (!json.success) {
+                            showToast(json.message || 'Không tải được danh sách hồ sơ.', 'error', 180000);
+                            return [];
+                        }
+                        return json.data;
+                    }
+                },
+                columns: [
+                    { data: 'MaHoSo' },
+                    { data: 'TenDoiCongTac', defaultContent: '' },
+                    { data: 'TenDonVi', defaultContent: '' },
+                    {
+                        data: null,
+                        render: function (data, type, row) {
+                            return '<div>' + thoat(row.TenCongViec) + '</div>' +
+                                (row.DiaDiem ? '<div class="text-muted small">' + thoat(row.DiaDiem) + '</div>' : '');
+                        }
+                    },
+                    {
+                        data: null,
+                        render: function (data, type, row) {
+                            return thoat(row.ThoiGianBatDau) + ' &ndash; ' + thoat(row.ThoiGianKetThuc);
+                        }
+                    },
+                    {
+                        data: 'KeHoachTomTat',
+                        defaultContent: '',
+                        render: function (data) {
+                            if (!data) return '';
+                            var s = String(data);
+                            return '<span title="' + thoat(s) + '">' + thoat(s.length > 80 ? s.substring(0, 80) + '…' : s) + '</span>';
+                        }
+                    },
+                    { data: 'LoaiHeThongHienThi' },
+                    {
+                        data: null,
+                        render: function (data, type, row) {
+                            return '<span class="badge ' + row.TrangThaiCss + '">' + thoat(row.TrangThaiHienThi) + '</span>';
+                        }
+                    },
+                    {
+                        data: null,
+                        render: function (data, type, row) {
+                            if (!row.KetLuan) return '<span class="text-muted">—</span>';
+                            return '<span class="badge ' + row.KetLuanCss + '">' + thoat(row.KetLuanHienThi) + '</span>';
+                        }
+                    },
+                    {
+                        data: null,
+                        className: 'text-nowrap',
+                        render: function (data, type, row) {
+                            return '<span class="badge badge-nghiem-trong" title="Nghiêm trọng">' + row.SoNghiemTrong + '</span> ' +
+                                '<span class="badge badge-nang" title="Nặng">' + row.SoNang + '</span> ' +
+                                '<span class="badge badge-nhe" title="Nhẹ">' + row.SoNhe + '</span>';
+                        }
+                    },
+                    {
+                        data: null,
+                        orderable: false,
+                        className: 'text-end',
+                        render: function (data, type, row) {
+                            var html = '<a class="btn btn-sm btn-outline-primary" href="/PhuongAn/Form?id=' + row.Id + '" title="Xem / sửa"><i class="bi bi-pencil"></i></a> ';
+                            html += '<a class="btn btn-sm btn-outline-success" href="/DanhGia/BatDauDanhGia?phuongAnId=' + row.Id + '" title="Đánh giá"><i class="bi bi-clipboard2-check"></i></a>';
+                            return html;
+                        }
+                    }
+                ],
+                language: {
+                    emptyTable: 'Chưa có hồ sơ phương án nào',
+                    zeroRecords: 'Không tìm thấy hồ sơ phù hợp'
+                }
+            });
+
+            $('#btnLoc').on('click', function () { tblPhuongAn.ajax.reload(null, false); });
+            $('#btnDatLai').on('click', function () {
+                $('#filterDoiCongTacId, #filterDonViId, #filterTrangThai, #filterKetLuan, #filterMucViPham').val('');
+                $('#filterTuNgay, #filterDenNgay').val('');
+                tblPhuongAn.ajax.reload(null, false);
+            });
+        });
+    </script>
+}

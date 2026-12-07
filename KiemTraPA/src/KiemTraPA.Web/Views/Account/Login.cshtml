@@ -1,0 +1,69 @@
+@model KiemTraPA.Web.Models.LoginViewModel
+@{
+    ViewBag.Title = "Đăng nhập";
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Đăng nhập - KiemTraPA</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    @Styles.Render("~/bundles/site-css")
+</head>
+<body class="kt-login-body">
+    <div class="kt-login-wrap">
+        <div class="kt-login-card">
+            <div class="kt-login-brand">
+                <i class="bi bi-shield-lock-fill"></i>
+                <h1>KiemTraPA</h1>
+                <p>Kiểm tra phương án thi công về An ninh mạng</p>
+            </div>
+
+            @using (Html.BeginForm("Login", "Account", FormMethod.Post, new { @class = "kt-login-form" }))
+            {
+                @Html.AntiForgeryToken()
+                @Html.HiddenFor(m => m.ReturnUrl)
+
+                if (!ViewData.ModelState.IsValid && ViewData.ModelState[""] != null)
+                {
+                    <div class="alert alert-danger">
+                        @Html.ValidationSummary(true, null, new { @class = "mb-0" })
+                    </div>
+                }
+
+                <div class="mb-3">
+                    @Html.LabelFor(m => m.TenDangNhap, new { @class = "form-label" })
+                    @Html.TextBoxFor(m => m.TenDangNhap, new { @class = "form-control", autofocus = "autofocus", placeholder = "Nhập tên đăng nhập" })
+                    @Html.ValidationMessageFor(m => m.TenDangNhap, null, new { @class = "text-danger small" })
+                </div>
+
+                <div class="mb-3">
+                    @Html.LabelFor(m => m.MatKhau, new { @class = "form-label" })
+                    @Html.PasswordFor(m => m.MatKhau, new { @class = "form-control", placeholder = "Nhập mật khẩu" })
+                    @Html.ValidationMessageFor(m => m.MatKhau, null, new { @class = "text-danger small" })
+                </div>
+
+                <div class="mb-3 form-check">
+                    @Html.CheckBoxFor(m => m.GhiNho, new { @class = "form-check-input" })
+                    @Html.LabelFor(m => m.GhiNho, new { @class = "form-check-label" })
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100">
+                    <i class="bi bi-box-arrow-in-right"></i> Đăng nhập
+                </button>
+            }
+
+            <div class="kt-login-footer">
+                <small>Phần mềm nội bộ EVNNPT/PTC1 - chỉ dành cho người dùng được cấp quyền.</small>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/js/bootstrap.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+</body>
+</html>

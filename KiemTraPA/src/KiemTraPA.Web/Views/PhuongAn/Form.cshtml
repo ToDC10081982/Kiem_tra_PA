@@ -1,0 +1,554 @@
+@model KiemTraPA.Web.Models.PhuongAnFormViewModel
+@{
+    ViewBag.Title = Model.LaTaoMoi ? "Tạo hồ sơ phương án" : "Hồ sơ phương án " + Model.Model.MaHoSo;
+    var m = Model.Model;
+    bool coTheSua = Model.CoTheSua;
+    bool choPhepNop = !Model.LaTaoMoi && coTheSua &&
+        (m.TrangThai == KiemTraPA.Web.Models.TrangThaiPhuongAn.Nhap || m.TrangThai == KiemTraPA.Web.Models.TrangThaiPhuongAn.TraLai);
+}
+
+<div class="kt-page-header d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0">@(Model.LaTaoMoi ? "Tạo hồ sơ phương án mới" : "Hồ sơ " + m.MaHoSo)</h2>
+        @if (!Model.LaTaoMoi)
+        {
+            <p class="text-muted mb-0">
+                Trạng thái: <span class="badge @KiemTraPA.Web.Models.TrangThaiPhuongAn.CssBadge(m.TrangThai)">@KiemTraPA.Web.Models.TrangThaiPhuongAn.TenHienThi(m.TrangThai)</span>
+            </p>
+        }
+    </div>
+    <a href="@Url.Action("Index", "PhuongAn")" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left"></i> Quay lại danh sách
+    </a>
+</div>
+
+@if (ViewBag.Loi != null)
+{
+    <div class="alert alert-danger">@ViewBag.Loi</div>
+}
+@if (ViewBag.ThongBao != null)
+{
+    <div class="alert alert-success">@ViewBag.ThongBao</div>
+}
+@if (!coTheSua)
+{
+    <div class="alert alert-secondary">Hồ sơ đã được duyệt, không thể sửa. Chỉ xem thông tin.</div>
+}
+
+@if (Model.LaTaoMoi)
+{
+    <div class="card kt-card mb-3 border-primary">
+        <div class="card-header bg-white"><strong><i class="bi bi-magic"></i> Nhập nhanh từ file phương án (.docx, .pdf)</strong></div>
+        <div class="card-body">
+            <input type="file" id="fileNhapNhanh" class="form-control" accept=".docx,.pdf" multiple />
+            <div class="form-text">
+                Chọn một hoặc nhiều file <code>.docx</code>/<code>.pdf</code> của cùng một phương án (ví dụ: PATC chính,
+                biên bản khảo sát, sơ đồ...) để tự động gợi ý điền <b>Tên công việc</b> và <b>Địa điểm</b>.
+                Các file đã chọn sẽ tự đính kèm vào hồ sơ khi bạn lưu — không cần chọn lại ở mục "Đính kèm file" bên dưới.
+            </div>
+            <div id="ketQuaNhapNhanh" style="display:none; margin-top:10px;">
+                <div class="alert alert-info mb-2 py-2" id="thongBaoNhapNhanh"></div>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnXemToanVanNhapNhanh">
+                    <i class="bi bi-eye"></i> Xem toàn văn đã trích xuất
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="btnPhanTichAi">
+                    <i class="bi bi-robot"></i> Phân tích bằng AI nội bộ (gợi ý thêm, cần xác nhận)
+                </button>
+                <div class="form-text mt-1">
+                    AI chạy trên máy chủ nội bộ PTC1 (không phải dịch vụ cloud công cộng), chỉ dùng để <b>gợi ý</b>
+                    các mục khó (loại hệ thống, truy cập từ xa, USB, sao lưu, nhà thầu) kèm trích dẫn câu gốc làm bằng chứng.
+                    Hệ thống <b>không tự điền gì cả</b> — bạn tự đọc từng gợi ý rồi bấm "Áp dụng" cho mục nào đúng.
+                    Có thể mất 10-30 giây, cần máy đang ở trong mạng nội bộ PTC1.
+                </div>
+                <div id="panelToanVanNhapNhanh" style="display:none; max-height:320px; overflow:auto; white-space:pre-wrap; font-size:13px; border:1px solid #dde3ec; border-radius:6px; padding:10px; margin-top:8px; background:#f7f9fc;"></div>
+                <div id="panelGoiYAi" style="display:none; margin-top:10px; border:1px solid #dde3ec; border-radius:6px; padding:10px; background:#fffaf0;">
+                    <div class="fw-bold mb-2"><i class="bi bi-exclamation-triangle text-warning"></i> Gợi ý từ AI — chưa áp dụng, bạn tự kiểm tra từng mục:</div>
+                    <div id="dsGoiYAi"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<form id="frmPhuongAn" method="post" enctype="multipart/form-data" action="@Url.Action("Save", "PhuongAn")">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="Id" value="@m.Id" />
+    <input type="hidden" name="MaHoSo" value="@m.MaHoSo" />
+    <input type="hidden" name="TrangThai" value="@m.TrangThai" />
+    <input type="hidden" id="BuocJson" name="BuocJson" value="" />
+
+    <div class="card kt-card mb-3">
+        <div class="card-header bg-white"><strong>Thông tin đội công tác / công việc</strong></div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label">Đội công tác <span class="text-danger">*</span></label>
+                    <select class="form-select" name="DoiCongTacId" required disabled="@(!coTheSua)">
+                        <option value="">-- Chọn đội công tác --</option>
+                        @foreach (var item in Model.DoiCongTacOptions)
+                        {
+                            <option value="@item.Value" selected="@(item.Value == m.DoiCongTacId ? "selected" : null)">@item.Text</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label">Tên công việc <span class="text-danger">*</span></label>
+                    <textarea class="form-control" name="TenCongViec" maxlength="500" rows="2" required readonly="@(!coTheSua)">@m.TenCongViec</textarea>
+                    <div class="form-text">Nếu dùng "Nhập nhanh" ở trên, hãy đọc lại và sửa trực tiếp ở đây nếu trích xuất sai chính tả/thiếu chữ.</div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Loại hệ thống tác động <span class="text-danger">*</span></label>
+                    <select class="form-select" name="LoaiHeThong" disabled="@(!coTheSua)">
+                        @foreach (var item in Model.LoaiHeThongOptions)
+                        {
+                            <option value="@item.Value" selected="@(item.Value == m.LoaiHeThong ? "selected" : null)">@item.Text</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Địa điểm (TBA, đường dây...)</label>
+                    <input type="text" class="form-control" name="DiaDiem" maxlength="500" value="@m.DiaDiem" readonly="@(!coTheSua)" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Cấp độ HTTT</label>
+                    <input type="text" class="form-control" name="CapDoHTTT" maxlength="20" value="@m.CapDoHTTT" placeholder="VD: 2, Cấp độ 3..." readonly="@(!coTheSua)" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Đơn vị</label>
+                    <select class="form-select" name="DonViId" disabled="@(!coTheSua)">
+                        <option value="">-- Chọn đơn vị --</option>
+                        @foreach (var item in Model.DonViOptions)
+                        {
+                            <option value="@item.Value" selected="@(item.Value == m.DonViId ? "selected" : null)">@item.Text</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Thời gian bắt đầu <span class="text-danger">*</span></label>
+                    <input type="datetime-local" class="form-control" name="ThoiGianBatDau" id="ThoiGianBatDau" value="@m.ThoiGianBatDau" required readonly="@(!coTheSua)" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Thời gian kết thúc <span class="text-danger">*</span></label>
+                    <input type="datetime-local" class="form-control" name="ThoiGianKetThuc" id="ThoiGianKetThuc" value="@m.ThoiGianKetThuc" required readonly="@(!coTheSua)" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card kt-card mb-3">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <strong>Kế hoạch thực hiện</strong>
+            @if (coTheSua)
+            {
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnThemBuoc"><i class="bi bi-plus"></i> Thêm bước</button>
+            }
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered mb-0" id="tblBuoc">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width:40px;">STT</th>
+                            <th>Nội dung</th>
+                            <th>Thời gian</th>
+                            <th>Người phụ trách</th>
+                            <th>Hệ thống tác động</th>
+                            <th>Thiết bị mang vào</th>
+                            <th>Kiểu kết nối</th>
+                            @if (coTheSua)
+                            {
+                                <th style="width:40px;"></th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card kt-card mb-3">
+        <div class="card-header bg-white"><strong>Thông tin ANM khai báo</strong></div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-4 d-flex align-items-center">
+                    <div class="form-check">
+                        <input type="checkbox" class="form-check-input" id="TruyCapTuXa" name="TruyCapTuXa" value="true" checked="@(m.TruyCapTuXa ? "checked" : null)" disabled="@(!coTheSua)" />
+                        <label class="form-check-label" for="TruyCapTuXa">Có truy cập từ xa</label>
+                    </div>
+                </div>
+                <div class="col-md-4 d-flex align-items-center">
+                    <div class="form-check">
+                        <input type="checkbox" class="form-check-input" id="SuDungUSB" name="SuDungUSB" value="true" checked="@(m.SuDungUSB ? "checked" : null)" disabled="@(!coTheSua)" />
+                        <label class="form-check-label" for="SuDungUSB">Có sử dụng USB / thiết bị lưu trữ ngoài</label>
+                    </div>
+                </div>
+                <div class="col-md-4 d-flex align-items-center">
+                    <div class="form-check">
+                        <input type="checkbox" class="form-check-input" id="SaoLuuTruocKhi" name="SaoLuuTruocKhi" value="true" checked="@(m.SaoLuuTruocKhi ? "checked" : null)" disabled="@(!coTheSua)" />
+                        <label class="form-check-label" for="SaoLuuTruocKhi">Đã sao lưu trước khi thao tác</label>
+                    </div>
+                </div>
+                <div class="col-md-4 d-flex align-items-center">
+                    <div class="form-check">
+                        <input type="checkbox" class="form-check-input" id="CoGiamSat" name="CoGiamSat" value="true" checked="@(m.CoGiamSat == true ? "checked" : null)" disabled="@(!coTheSua)" />
+                        <label class="form-check-label" for="CoGiamSat">Có giám sát liên tục (khi nhà thầu/bên thứ ba thực hiện)</label>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Tài khoản sử dụng</label>
+                    <input type="text" class="form-control" name="TaiKhoanSuDung" maxlength="500" value="@m.TaiKhoanSuDung" readonly="@(!coTheSua)" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Nhà thầu / đối tác</label>
+                    <input type="text" class="form-control" name="NhaThauDoiTac" maxlength="500" value="@m.NhaThauDoiTac" readonly="@(!coTheSua)" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Phương án khôi phục</label>
+                    <textarea class="form-control" name="PhuongAnKhoiPhuc" rows="2" readonly="@(!coTheSua)">@m.PhuongAnKhoiPhuc</textarea>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Đầu mối báo cáo sự cố</label>
+                    <input type="text" class="form-control" name="DauMoiBaoCaoSuCo" maxlength="255" value="@m.DauMoiBaoCaoSuCo" readonly="@(!coTheSua)" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Kế hoạch thực hiện (tóm tắt các bước + mốc giờ)</label>
+                    <textarea class="form-control" name="KeHoachTomTat" rows="3" readonly="@(!coTheSua)">@m.KeHoachTomTat</textarea>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card kt-card mb-3">
+        <div class="card-header bg-white"><strong>Công văn phê duyệt</strong></div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label">Số công văn đơn vị gửi</label>
+                    <input type="text" class="form-control" name="SoCongVanDonVi" maxlength="50" value="@m.SoCongVanDonVi" readonly="@(!coTheSua)" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Ngày công văn đơn vị gửi</label>
+                    <input type="text" class="form-control" name="NgayCongVanDonVi" value="@m.NgayCongVanDonVi" placeholder="dd/MM/yyyy" readonly="@(!coTheSua)" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Số công văn PTC1 phê duyệt</label>
+                    <input type="text" class="form-control" name="SoCongVanPheDuyet" maxlength="50" value="@m.SoCongVanPheDuyet" readonly="@(!coTheSua)" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Ngày phê duyệt</label>
+                    <input type="text" class="form-control" name="NgayPheDuyet" value="@m.NgayPheDuyet" placeholder="dd/MM/yyyy" readonly="@(!coTheSua)" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Người ký phê duyệt</label>
+                    <input type="text" class="form-control" name="NguoiKyPheDuyet" maxlength="255" value="@m.NguoiKyPheDuyet" readonly="@(!coTheSua)" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Chức vụ người ký</label>
+                    <input type="text" class="form-control" name="ChucVuKy" maxlength="255" value="@m.ChucVuKy" readonly="@(!coTheSua)" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Phòng ban xử lý</label>
+                    <input type="text" class="form-control" name="PhongBanXuLy" maxlength="100" value="@m.PhongBanXuLy" readonly="@(!coTheSua)" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (coTheSua)
+    {
+        <div class="card kt-card mb-3">
+            <div class="card-header bg-white"><strong>Đính kèm file mới (phương án, biện pháp an toàn)</strong></div>
+            <div class="card-body">
+                <input type="file" class="form-control" name="FileDinhKem" multiple accept=".pdf,.doc,.docx,.xlsx" />
+                <div class="form-text">Chỉ cho phép file .pdf, .doc, .docx, .xlsx.</div>
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> Lưu hồ sơ</button>
+    }
+</form>
+
+@if (!Model.LaTaoMoi)
+{
+    <div class="card kt-card mt-3">
+        <div class="card-header bg-white"><strong>File đã đính kèm</strong></div>
+        <div class="card-body p-0">
+            @if (Model.Files.Count == 0)
+            {
+                <p class="text-muted p-3 mb-0">Chưa có file đính kèm.</p>
+            }
+            else
+            {
+                <table class="table table-sm mb-0">
+                    <thead class="table-light"><tr><th>Tên file</th><th>Loại</th><th>Ngày upload</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var f in Model.Files)
+                        {
+                            <tr>
+                                <td>@f.TenFile</td>
+                                <td>@f.LoaiFile</td>
+                                <td>@f.NgayUpload</td>
+                                <td class="text-end">
+                                    <a class="btn btn-sm btn-outline-primary" href="@Url.Action("DownloadFile", "PhuongAn", new { id = f.Id, phuongAnId = m.Id })" title="Tải xuống"><i class="bi bi-download"></i></a>
+                                    @if (coTheSua)
+                                    {
+                                        <form method="post" action="@Url.Action("DeleteFile", "PhuongAn")" class="d-inline" onsubmit="return confirm('Xóa file này?');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@f.Id" />
+                                            <input type="hidden" name="phuongAnId" value="@m.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa"><i class="bi bi-trash"></i></button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+
+    if (choPhepNop)
+    {
+        <form method="post" action="@Url.Action("SubmitChoDanhGia", "PhuongAn")" class="mt-3" onsubmit="return confirm('Nộp hồ sơ chờ đánh giá? Sau khi nộp nên hạn chế sửa lại.');">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@m.Id" />
+            <button type="submit" class="btn btn-success"><i class="bi bi-send-check"></i> Nộp hồ sơ chờ đánh giá</button>
+        </form>
+    }
+}
+
+@{
+    // Viec 6 CLAUDE.md: chong XSS luu tru - JSON cua CacBuoc (co the chua "</script>" neu
+    // nguoi dung go chuoi do vao NoiDung/ThietBiSuDung...) duoc dat truc tiep vao script
+    // block qua Html.Raw se bi trinh duyet hieu la ket thuc <script> som, phan con lai
+    // chay nhu HTML/JS ngoai y muon. Escape "</" -> "<\/" la cach sua nho nhat, giu dung
+    // hop dong du lieu cho JS phia duoi (van la 1 bien JS mang object, khong can JSON.parse).
+    var buocJsonAnToan = Newtonsoft.Json.JsonConvert.SerializeObject(Model.CacBuoc).Replace("</", "<\\/");
+}
+@section Scripts {
+    <script>
+        var danhSachBuoc = @Html.Raw(buocJsonAnToan);
+        var coTheSuaBuoc = @(coTheSua ? "true" : "false");
+        var toanVanDaTrichXuat = ''; // luu lai tu lan "Nhap nhanh" de nut "Phan tich bang AI" dung lai, khong upload file lan 2
+
+        function dongBuoc(b) {
+            b = b || {};
+            var xoaBtn = coTheSuaBuoc ? '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger btn-xoa-buoc"><i class="bi bi-trash"></i></button></td>' : '';
+            var ro = coTheSuaBuoc ? '' : 'readonly disabled';
+            return $(
+                '<tr>' +
+                '  <td class="text-center buoc-stt">1</td>' +
+                '  <td><input type="text" class="form-control form-control-sm b-noidung" ' + ro + ' value="' + (b.NoiDung ? $('<div>').text(b.NoiDung).html() : '') + '" /></td>' +
+                '  <td><input type="text" class="form-control form-control-sm b-thoigian" ' + ro + ' value="' + (b.ThoiGian ? $('<div>').text(b.ThoiGian).html() : '') + '" /></td>' +
+                '  <td><input type="text" class="form-control form-control-sm b-nguoiphutrach" ' + ro + ' value="' + (b.NguoiPhuTrach ? $('<div>').text(b.NguoiPhuTrach).html() : '') + '" /></td>' +
+                '  <td><input type="text" class="form-control form-control-sm b-hethongtacdong" ' + ro + ' value="' + (b.HeThongTacDong ? $('<div>').text(b.HeThongTacDong).html() : '') + '" /></td>' +
+                '  <td><input type="text" class="form-control form-control-sm b-thietbisudung" ' + ro + ' value="' + (b.ThietBiSuDung ? $('<div>').text(b.ThietBiSuDung).html() : '') + '" /></td>' +
+                '  <td><input type="text" class="form-control form-control-sm b-kieuketnoi" ' + ro + ' value="' + (b.KieuKetNoi ? $('<div>').text(b.KieuKetNoi).html() : '') + '" /></td>' +
+                xoaBtn +
+                '</tr>'
+            );
+        }
+
+        function danhSoLaiBuoc() {
+            $('#tblBuoc tbody tr').each(function (idx) { $(this).find('.buoc-stt').text(idx + 1); });
+        }
+
+        function sinhBuocJson() {
+            var list = [];
+            $('#tblBuoc tbody tr').each(function (idx) {
+                var noiDung = $(this).find('.b-noidung').val();
+                if (!noiDung || !noiDung.trim()) return;
+                list.push({
+                    STT: idx + 1,
+                    NoiDung: noiDung.trim(),
+                    ThoiGian: $(this).find('.b-thoigian').val(),
+                    NguoiPhuTrach: $(this).find('.b-nguoiphutrach').val(),
+                    HeThongTacDong: $(this).find('.b-hethongtacdong').val(),
+                    ThietBiSuDung: $(this).find('.b-thietbisudung').val(),
+                    KieuKetNoi: $(this).find('.b-kieuketnoi').val()
+                });
+            });
+            $('#BuocJson').val(JSON.stringify(list));
+        }
+
+        $(function () {
+            (danhSachBuoc || []).forEach(function (b) { $('#tblBuoc tbody').append(dongBuoc(b)); });
+            danhSoLaiBuoc();
+
+            $('#btnThemBuoc').on('click', function () {
+                $('#tblBuoc tbody').append(dongBuoc());
+                danhSoLaiBuoc();
+            });
+            $('#tblBuoc tbody').on('click', '.btn-xoa-buoc', function () {
+                $(this).closest('tr').remove();
+                danhSoLaiBuoc();
+            });
+
+            $('#frmPhuongAn').on('submit', function () {
+                // Sinh JSON cac buoc ke hoach truoc khi submit. Validate dinh dang/thu tu
+                // ngay gio (ThoiGianKetThuc > ThoiGianBatDau) do server (PhuongAnController.Save)
+                // thuc hien lai, khong tin tuong tuyet doi phia client.
+                sinhBuocJson();
+                return true;
+            });
+
+            // ===== Nhap nhanh tu 1 hoac nhieu file .docx/.pdf CUNG MOT phuong an (vi du:
+            // PATC chinh + bien ban khao sat + so do - xem thuc te ho so mau, CLAUDE.md
+            // muc 13 diem 2). Goi TrichXuatGoiY tuan tu cho tung file (KHONG goi dong thoi
+            // de tranh qua tai server), gop toan van lai co nhan ten file, goi y Ten cong
+            // viec/Dia diem lay tu file dau tien doc duoc (KHONG tu dien cac truong khac -
+            // xem comment Services\PhuongAnGoiYExtractor.cs) =====
+            $('#fileNhapNhanh').on('change', function () {
+                var fileList = this.files;
+                if (!fileList || fileList.length === 0) return;
+                var files = Array.prototype.slice.call(fileList);
+                var ketQuaTungFile = [];
+
+                function xuLyFile(idx) {
+                    if (idx >= files.length) return Promise.resolve();
+                    var file = files[idx];
+                    var fd = new FormData();
+                    fd.append('file', file);
+                    fd.append('__RequestVerificationToken', $('input[name="__RequestVerificationToken"]').val());
+
+                    return fetch('@Url.Action("TrichXuatGoiY", "PhuongAn")', { method: 'POST', body: fd, credentials: 'same-origin' })
+                        .then(function (r) { return r.json(); })
+                        .catch(function () { return { success: false, message: 'Không thể kết nối tới server để đọc file.' }; })
+                        .then(function (res) {
+                            ketQuaTungFile.push({
+                                tenFile: file.name, success: !!res.success,
+                                tenCongViec: res.tenCongViec, diaDiem: res.diaDiem,
+                                toanVan: res.toanVan, message: res.message
+                            });
+                            return xuLyFile(idx + 1);
+                        });
+                }
+
+                if (window.showLoading) window.showLoading();
+                xuLyFile(0).then(function () {
+                    var daDien = [];
+                    var $ten = $('[name="TenCongViec"]');
+                    var $diaDiem = $('[name="DiaDiem"]');
+                    var toanVanGop = '';
+                    var canhBao = [];
+
+                    ketQuaTungFile.forEach(function (kq) {
+                        if (kq.success) {
+                            if (kq.tenCongViec && !$ten.val() && daDien.indexOf('Tên công việc') === -1) { $ten.val(kq.tenCongViec); daDien.push('Tên công việc'); }
+                            if (kq.diaDiem && !$diaDiem.val() && daDien.indexOf('Địa điểm') === -1) { $diaDiem.val(kq.diaDiem); daDien.push('Địa điểm'); }
+                            if (kq.toanVan) {
+                                toanVanGop += (toanVanGop ? '\n\n' : '') + '--- Tệp: ' + kq.tenFile + ' ---\n' + kq.toanVan;
+                            }
+                        } else {
+                            canhBao.push(kq.tenFile + ': ' + (kq.message || 'không đọc được'));
+                        }
+                    });
+
+                    var thongBao = daDien.length > 0
+                        ? 'Đã gợi ý điền: ' + daDien.join(', ') + ' (từ ' + files.length + ' tệp đã chọn). Vui lòng kiểm tra lại, và tự nhập các trường còn lại (ngày giờ, kế hoạch thực hiện, thông tin ANM khai báo...).'
+                        : 'Không nhận diện được Tên công việc / Địa điểm từ nội dung các tệp đã chọn. Vui lòng tự nhập toàn bộ thông tin (xem toàn văn bên dưới để tham khảo).';
+                    if (canhBao.length > 0) {
+                        thongBao += ' Lưu ý: ' + canhBao.join('; ') + '.';
+                    }
+                    $('#thongBaoNhapNhanh').text(thongBao);
+                    toanVanDaTrichXuat = toanVanGop;
+                    $('#panelToanVanNhapNhanh').text(toanVanDaTrichXuat).hide();
+                    $('#panelGoiYAi').hide();
+                    $('#ketQuaNhapNhanh').show();
+
+                    // Tu dong gan TAT CA file da chon vao o "Dinh kem file" chinh thuc, de khong phai chon lai.
+                    try {
+                        var dt = new DataTransfer();
+                        files.forEach(function (f) { dt.items.add(f); });
+                        document.querySelector('input[name="FileDinhKem"]').files = dt.files;
+                    } catch (e) {
+                        // Trinh duyet cu khong ho tro DataTransfer gan vao input file - bo qua,
+                        // nguoi dung tu chon lai file o muc "Dinh kem file" la duoc.
+                    }
+                }).finally(function () {
+                    if (window.hideLoading) window.hideLoading();
+                });
+            });
+
+            $('#btnXemToanVanNhapNhanh').on('click', function () {
+                $('#panelToanVanNhapNhanh').toggle();
+            });
+
+            // ===== Phan tich bang AI noi bo (gui y them cac truong kho, luon kem bang
+            // chung, nguoi dung tu bam "Ap dung" tung muc - xem Services\OllamaAnmExtractor.cs) =====
+            var tenHienThiGiaTri = { Co: 'Có', Khong: 'Không', KhongRo: 'Không rõ' };
+            var tenHienThiHeThong = { IT: 'IT', OT: 'OT', IT_OT: 'IT + OT', KhongRo: 'Không rõ' };
+
+            function dongGoiY(nhan, truong, giaTriApDung, giaTriHienThi, bangChung, apDungFn) {
+                var mauBadge = truong.GiaTri === 'Co' ? 'bg-danger' : (truong.GiaTri === 'Khong' ? 'bg-secondary' : 'bg-warning text-dark');
+                var $dong = $('<div class="d-flex align-items-start gap-2 mb-2 pb-2 border-bottom"></div>');
+                $dong.append($('<div style="min-width:160px"><b>' + nhan + ':</b> <span class="badge ' + mauBadge + '">' + giaTriHienThi + '</span></div>'));
+                var $giua = $('<div class="flex-grow-1 small text-muted"></div>').text(bangChung ? 'Bằng chứng: "' + bangChung + '"' : 'Văn bản không nhắc đến nội dung này.');
+                $dong.append($giua);
+                if (truong.GiaTri !== 'KhongRo') {
+                    var $btn = $('<button type="button" class="btn btn-sm btn-outline-success">Áp dụng</button>');
+                    $btn.on('click', function () { apDungFn(); $btn.prop('disabled', true).text('Đã áp dụng'); });
+                    $dong.append($btn);
+                }
+                return $dong;
+            }
+
+            $('#btnPhanTichAi').on('click', function () {
+                if (!toanVanDaTrichXuat) {
+                    if (window.showToast) window.showToast('Vui lòng chọn file ở mục "Nhập nhanh" trước.', 'warning', 180000);
+                    return;
+                }
+                var $btn = $(this);
+                $btn.prop('disabled', true).html('<i class="bi bi-hourglass-split"></i> Đang phân tích (có thể mất 10-30 giây)...');
+
+                ajaxPostCoToken('@Url.Action("PhanTichAiGoiY", "PhuongAn")', { toanVan: toanVanDaTrichXuat })
+                    .done(function (res) {
+                        if (!res.success) {
+                            if (window.showToast) window.showToast(res.message || 'Không phân tích được bằng AI.', 'warning', 180000);
+                            return;
+                        }
+
+                        var $ds = $('#dsGoiYAi').empty();
+
+                        if (res.soKyTuDaCat > 0) {
+                            $ds.append(
+                                '<div class="alert alert-warning py-2 mb-2">' +
+                                '<i class="bi bi-exclamation-triangle-fill"></i> Văn bản dài ' + res.doDaiVanBanGoc.toLocaleString('vi-VN') +
+                                ' ký tự — AI mới đọc được ' + (res.doDaiVanBanGoc - res.soKyTuDaCat).toLocaleString('vi-VN') + ' ký tự ĐẦU ' +
+                                '(giới hạn do máy chủ AI dùng chung). Còn khoảng ' + res.soKyTuDaCat.toLocaleString('vi-VN') +
+                                ' ký tự CUỐI văn bản <b>CHƯA được AI phân tích</b> — với phương án dài (nhiều trang), hãy tự đọc kỹ phần còn lại ' +
+                                '(xem "Xem toàn văn đã trích xuất") thay vì chỉ tin vào gợi ý dưới đây.' +
+                                '</div>'
+                            );
+                        }
+
+                        $ds.append(dongGoiY('Loại hệ thống', { GiaTri: res.loaiHeThong === 'KhongRo' ? 'KhongRo' : 'Co' },
+                            res.loaiHeThong, tenHienThiHeThong[res.loaiHeThong] || res.loaiHeThong, res.loaiHeThongBangChung,
+                            function () { $('[name="LoaiHeThong"]').val(res.loaiHeThong); }));
+
+                        $ds.append(dongGoiY('Truy cập từ xa', res.truyCapTuXa, null, tenHienThiGiaTri[res.truyCapTuXa.GiaTri], res.truyCapTuXa.BangChung,
+                            function () { $('#TruyCapTuXa').prop('checked', res.truyCapTuXa.GiaTri === 'Co'); }));
+
+                        $ds.append(dongGoiY('Sử dụng USB', res.suDungUSB, null, tenHienThiGiaTri[res.suDungUSB.GiaTri], res.suDungUSB.BangChung,
+                            function () { $('#SuDungUSB').prop('checked', res.suDungUSB.GiaTri === 'Co'); }));
+
+                        $ds.append(dongGoiY('Đã sao lưu trước khi thao tác', res.saoLuuTruocKhi, null, tenHienThiGiaTri[res.saoLuuTruocKhi.GiaTri], res.saoLuuTruocKhi.BangChung,
+                            function () { $('#SaoLuuTruocKhi').prop('checked', res.saoLuuTruocKhi.GiaTri === 'Co'); }));
+
+                        $ds.append(dongGoiY('Có nhà thầu/đối tác', res.coNhaThauDoiTac, null, tenHienThiGiaTri[res.coNhaThauDoiTac.GiaTri], res.coNhaThauDoiTac.BangChung,
+                            function () { $('[name="NhaThauDoiTac"]').val(res.nhaThauDoiTacMoTa || ''); }));
+
+                        $('#panelGoiYAi').show();
+                    })
+                    .fail(function () {
+                        if (window.showToast) window.showToast('Không thể kết nối tới server.', 'error', 180000);
+                    })
+                    .always(function () {
+                        $btn.prop('disabled', false).html('<i class="bi bi-robot"></i> Phân tích bằng AI nội bộ (gợi ý thêm, cần xác nhận)');
+                    });
+            });
+        });
+    </script>
+}

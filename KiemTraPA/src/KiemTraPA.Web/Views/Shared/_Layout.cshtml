@@ -1,0 +1,113 @@
+﻿@using KiemTraPA.Web.Helpers
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewBag.Title - KiemTraPA</title>
+
+    <!-- Google Fonts: Inter (font than thien tieng Viet) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+
+    <!-- Bootstrap 5 (CDN) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <!-- DataTables (Bootstrap 5 theme) - dung ban combined chinh thuc tu datatables.net,
+         vi goi "datatables" tren cdnjs KHONG co file tich hop bootstrap5 rieng. -->
+    <link rel="stylesheet" href="https://cdn.datatables.net/v/bs5/dt-1.13.11/datatables.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <!-- Select2 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/select2/4.1.0-rc.0/css/select2.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+
+    @Styles.Render("~/bundles/site-css")
+
+    @RenderSection("Styles", required: false)
+</head>
+<body>
+    <div id="loadingOverlay" class="kt-loading-overlay">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Đang xử lý...</span>
+        </div>
+    </div>
+
+    <div class="kt-app-shell">
+        <!-- Sidebar -->
+        <nav class="kt-sidebar" aria-label="Menu chính">
+            <div class="kt-sidebar-brand">
+                <i class="bi bi-shield-lock-fill"></i>
+                <span>KiemTraPA</span>
+            </div>
+            <ul class="kt-sidebar-menu">
+                <li><a href="@Url.Action("Index", "Dashboard")"><i class="bi bi-speedometer2"></i> Dashboard</a></li>
+                <li><a href="@Url.Action("Index", "PhuongAn")"><i class="bi bi-folder2-open"></i> Hồ sơ phương án</a></li>
+                <li><a href="@Url.Action("Index", "DoiCongTac")"><i class="bi bi-people-fill"></i> Đội công tác</a></li>
+                <li><a href="@Url.Action("Index", "DanhGia")"><i class="bi bi-clipboard2-check"></i> Đánh giá</a></li>
+                <li><a href="@Url.Action("Index", "TieuChi")"><i class="bi bi-list-check"></i> Danh mục tiêu chí</a></li>
+                <li><a href="@Url.Action("Index", "VanBanQuyDinh")"><i class="bi bi-file-earmark-text"></i> Văn bản quy định</a></li>
+                <li><a href="@Url.Action("Index", "BaoCao")"><i class="bi bi-bar-chart-line"></i> Báo cáo thống kê</a></li>
+                <li class="kt-sidebar-section">Quản trị</li>
+                <li><a href="@Url.Action("Index", "DonVi")"><i class="bi bi-diagram-3"></i> Đơn vị</a></li>
+                <li><a href="@Url.Action("Index", "TaiKhoan")"><i class="bi bi-person-badge"></i> Tài khoản</a></li>
+            </ul>
+        </nav>
+
+        <!-- Main -->
+        <div class="kt-main">
+            <header class="kt-header">
+                <button class="btn btn-sm btn-outline-secondary d-lg-none" type="button" id="btnToggleSidebar">
+                    <i class="bi bi-list"></i>
+                </button>
+                <div class="kt-header-title">
+                    <h1>@ViewBag.Title</h1>
+                </div>
+                <div class="kt-header-user">
+                    @if (Request.IsAuthenticated)
+                    {
+                        <div class="kt-user-info">
+                            <div class="kt-user-name">@ClaimsHelper.HoTen</div>
+                            <div class="kt-user-role">@ClaimsHelper.VaiTro</div>
+                        </div>
+                        <form action="@Url.Action("Logout", "Account")" method="post" class="d-inline">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Đăng xuất">
+                                <i class="bi bi-box-arrow-right"></i> Đăng xuất
+                            </button>
+                        </form>
+                    }
+                </div>
+            </header>
+
+            <main class="kt-content">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+
+    <!-- Toast container dung chung (showToast trong site-shared.js se render vao day) -->
+    <div id="toastContainer" class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1080;"></div>
+
+    <!-- jQuery -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <!-- Bootstrap 5 bundle (bao gom Popper) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/js/bootstrap.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <!-- Chart.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.6.2/chart.umd.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <!-- DataTables (ban combined bootstrap5 chinh thuc tu datatables.net) -->
+    <script src="https://cdn.datatables.net/v/bs5/dt-1.13.11/datatables.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <!-- Select2 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/select2/4.1.0-rc.0/js/select2.full.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+    @Scripts.Render("~/bundles/site-shared")
+
+    <script>
+        $(function () {
+            $('#btnToggleSidebar').on('click', function () {
+                $('.kt-sidebar').toggleClass('kt-sidebar-mobile-open');
+            });
+        });
+    </script>
+
+    @RenderSection("Scripts", required: false)
+</body>
+</html>

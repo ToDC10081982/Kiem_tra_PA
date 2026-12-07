@@ -1,0 +1,200 @@
+@{
+    ViewBag.Title = "Danh mục Văn bản quy định";
+    bool laAdmin = ViewBag.LaAdmin == true;
+}
+@Html.AntiForgeryToken()
+
+<div class="kt-page-header d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h2 class="mb-0">Danh mục Văn bản quy định (căn cứ pháp lý)</h2>
+        <p class="text-muted mb-0">QĐ 1118/QĐ-EVN, QĐ 1936/QĐ-EVNNPT, CV 5808/EVNNPT-KHCN, tài liệu Tier 1 (CLAUDE.md mục 2)</p>
+    </div>
+    @if (laAdmin)
+    {
+        <button type="button" class="btn btn-primary" id="btnThemVanBan">
+            <i class="bi bi-plus-lg"></i> Thêm / cập nhật văn bản
+        </button>
+    }
+</div>
+
+<div class="card kt-card">
+    <div class="card-body">
+        <table id="tblVanBan" class="table table-striped table-hover align-middle w-100">
+            <thead>
+                <tr>
+                    <th>Mã</th>
+                    <th>Tên văn bản</th>
+                    <th>Số hiệu</th>
+                    <th>Ngày hiệu lực</th>
+                    <th>File</th>
+                    @if (laAdmin)
+                    {
+                        <th class="text-end">Thao tác</th>
+                    }
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+        <p class="text-muted small mt-2 mb-0">
+            File quy định lưu trong thư mục nội bộ <code>quy_dinh_ATTT\</code> trên máy chủ -
+            không đưa ra ngoài, không xử lý qua dịch vụ AI/đám mây công cộng (CLAUDE.md mục 3, 12).
+        </p>
+    </div>
+</div>
+
+@if (laAdmin)
+{
+    <!-- Modal them/sua Van ban quy dinh -->
+    <div class="modal fade" id="modalVanBan" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Thêm / cập nhật văn bản quy định</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted small">Nhập đúng <strong>Mã</strong> của văn bản đã có (QD1118, QD1936, CV5808, TIER1) để cập nhật, hoặc mã mới để thêm văn bản khác.</p>
+                    <form id="frmVanBan">
+                        <div class="row g-2">
+                            <div class="col-md-4">
+                                <label class="form-label">Mã <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="Ma" name="Ma" maxlength="30" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Số hiệu</label>
+                                <input type="text" class="form-control" id="SoHieu" name="SoHieu" maxlength="100" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Ngày hiệu lực (dd/MM/yyyy)</label>
+                                <input type="text" class="form-control" id="NgayHieuLucStr" name="NgayHieuLucStr" placeholder="dd/MM/yyyy" />
+                            </div>
+                            <div class="col-md-12">
+                                <label class="form-label">Tên văn bản <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="TenVanBan" name="TenVanBan" maxlength="500" />
+                            </div>
+                            <div class="col-md-12">
+                                <label class="form-label">Đường dẫn file (tương đối, trong thư mục quy_dinh_ATTT)</label>
+                                <input type="text" class="form-control" id="DuongDanFile" name="DuongDanFile" maxlength="1000" />
+                            </div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                    <button type="button" class="btn btn-primary" id="btnLuuVanBan"><i class="bi bi-save"></i> Lưu</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        var tblVanBan;
+        var modalVanBan;
+        var laAdmin = @Html.Raw(laAdmin ? "true" : "false");
+
+        $(function () {
+            if (laAdmin) {
+                modalVanBan = new bootstrap.Modal(document.getElementById('modalVanBan'));
+            }
+
+            var cols = [
+                { data: 'Ma', defaultContent: '' },
+                { data: 'TenVanBan' },
+                { data: 'SoHieu', defaultContent: '<span class="text-muted">(chưa có)</span>' },
+                { data: 'NgayHieuLucStr', defaultContent: '<span class="text-muted">(chưa xác định)</span>' },
+                {
+                    data: null,
+                    render: function (data, type, row) {
+                        if (!row.DuongDanFile) return '';
+                        var url = '@Url.Action("MoFile", "VanBanQuyDinh")' + '?ma=' + encodeURIComponent(row.Ma);
+                        return '<a href="' + url + '" target="_blank">' + row.TenFileHienThi + '</a>';
+                    }
+                }
+            ];
+
+            if (laAdmin) {
+                cols.push({
+                    data: null,
+                    orderable: false,
+                    className: 'text-end',
+                    render: function (data, type, row) {
+                        return '<button class="btn btn-sm btn-outline-primary btn-sua" data-id="' + row.Id + '" title="Sửa"><i class="bi bi-pencil"></i></button>';
+                    }
+                });
+            }
+
+            tblVanBan = $('#tblVanBan').DataTable({
+                pageLength: 10,
+                order: [],
+                ajax: {
+                    url: '@Url.Action("GetList", "VanBanQuyDinh")',
+                    dataSrc: function (json) {
+                        if (!json.success) {
+                            showToast(json.message || 'Không tải được danh sách văn bản quy định.', 'error', 180000);
+                            return [];
+                        }
+                        return json.data;
+                    }
+                },
+                columns: cols,
+                language: {
+                    emptyTable: 'Chưa có văn bản quy định nào',
+                    zeroRecords: 'Không tìm thấy văn bản phù hợp'
+                }
+            });
+
+            if (laAdmin) {
+                $('#btnThemVanBan').on('click', function () {
+                    $('#frmVanBan')[0].reset();
+                    modalVanBan.show();
+                });
+
+                $('#tblVanBan tbody').on('click', '.btn-sua', function () {
+                    var id = $(this).data('id');
+                    var row = tblVanBan.rows().data().toArray().find(function (r) { return r.Id === id; });
+                    if (!row) return;
+
+                    $('#Ma').val(row.Ma);
+                    $('#TenVanBan').val(row.TenVanBan);
+                    $('#SoHieu').val(row.SoHieu);
+                    $('#NgayHieuLucStr').val(row.NgayHieuLucStr);
+                    $('#DuongDanFile').val(row.DuongDanFile);
+                    modalVanBan.show();
+                });
+
+                $('#btnLuuVanBan').on('click', function () {
+                    var ma = $('#Ma').val().trim();
+                    var ten = $('#TenVanBan').val().trim();
+                    if (!ma || !ten) {
+                        showToast('Vui lòng nhập Mã và Tên văn bản.', 'warning', 180000);
+                        return;
+                    }
+
+                    var data = {
+                        Ma: ma,
+                        TenVanBan: ten,
+                        SoHieu: $('#SoHieu').val(),
+                        NgayHieuLucStr: $('#NgayHieuLucStr').val(),
+                        DuongDanFile: $('#DuongDanFile').val()
+                    };
+
+                    ajaxPostCoToken('@Url.Action("Save", "VanBanQuyDinh")', data)
+                        .done(function (res) {
+                            if (res.success) {
+                                showToast(res.message || 'Lưu thành công.', 'success', 5000);
+                                modalVanBan.hide();
+                                tblVanBan.ajax.reload(null, false);
+                            } else {
+                                showToast(res.message || 'Có lỗi xảy ra.', 'error', 180000);
+                            }
+                        })
+                        .fail(function () {
+                            showToast('Không thể kết nối tới server.', 'error', 180000);
+                        });
+                });
+            }
+        });
+    </script>
+}

@@ -1,0 +1,320 @@
+@model KiemTraPA.Web.Models.DanhGiaViewModel
+@using KiemTraPA.Web.Services
+@using KiemTraPA.Web.Models
+@{
+    ViewBag.Title = "Đánh giá phương án " + Model.Header.MaHoSo;
+    var h = Model.Header;
+    var kq = Model.TinhToan;
+    var ketQuaList = new[] { KetQuaTieuChi.Dat, KetQuaTieuChi.KhongDat, KetQuaTieuChi.ChuaDuThongTin, KetQuaTieuChi.KhongApDung };
+}
+
+<style>
+    .dg-header { background:#f7f9fc; border:1px solid #dde3ec; border-radius:6px; padding:12px 16px; margin-bottom:12px; }
+    .dg-header .row-info { display:flex; flex-wrap:wrap; gap:8px 24px; }
+    .dg-summary { position:sticky; top:0; z-index:20; background:#fff; border:1px solid #dde3ec; border-radius:6px;
+                  padding:8px 12px; margin-bottom:12px; display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+    .dg-summary .spacer { flex:1; }
+    .dg-nhom { border:1px solid #dde3ec; border-radius:6px; margin-bottom:10px; }
+    .dg-nhom-head { background:#eef2f7; padding:8px 12px; cursor:pointer; font-weight:600; display:flex; justify-content:space-between; }
+    .dg-nhom-body { padding:0 12px; }
+    .dg-nhom.collapsed .dg-nhom-body { display:none; }
+    .tc-row { border-bottom:1px dashed #dde3ec; padding:10px 0; }
+    .tc-row:last-child { border-bottom:none; }
+    .tc-row.kq-ChuaDuThongTin { background:#fffaf0; }
+    .tc-row .tc-meta { font-size:12px; color:#555; }
+    .tc-row .tc-inputs { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
+    .tc-row .tc-inputs select { min-width:170px; }
+    .tc-row textarea { width:100%; min-height:48px; }
+    .tc-row .tc-text { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; }
+    .canh-bao-thieu { background:#fff3cd; border:1px solid #ffc107; color:#7a5b00; padding:8px 12px; border-radius:6px; margin-bottom:10px; }
+    .nang-bac { font-size:12px; color:#a33; }
+    @@media (max-width: 768px) {
+        .tc-row .tc-text { grid-template-columns:1fr; }
+    }
+</style>
+
+@Html.Partial("_CanhBaoDeXuat")
+
+@if (TempData["Loi"] != null) { <div class="alert alert-danger">@TempData["Loi"]</div> }
+@if (TempData["ThongBao"] != null) { <div class="alert alert-info">@TempData["ThongBao"]</div> }
+
+<div class="dg-header">
+    <h4 style="margin-top:0">Đánh giá ANM/ATTT — Hồ sơ @h.MaHoSo (lần @h.LanDanhGia)</h4>
+    <div class="row-info">
+        <div><b>Đội công tác:</b> @h.TenDoiCongTac (@(h.LoaiDoi == "NhaThau" ? "Nhà thầu" : "Nội bộ"))</div>
+        <div><b>Ngày giờ thực hiện:</b> @h.ThoiGianBatDau – @h.ThoiGianKetThuc</div>
+        <div><b>Công việc:</b> @h.TenCongViec @(string.IsNullOrEmpty(h.DiaDiem) ? "" : " / " + h.DiaDiem)</div>
+        <div><b>Hệ thống:</b> @h.LoaiHeThong @(string.IsNullOrEmpty(h.CapDoHTTT) ? "" : "– cấp độ " + h.CapDoHTTT)</div>
+        <div><b>Trạng thái:</b> @TrangThaiDanhGia.TenHienThi(h.TrangThai)</div>
+        <div><b>Phiên bản bộ tiêu chí:</b> @h.PhienBanTieuChi</div>
+    </div>
+    @if (!string.IsNullOrEmpty(h.KeHoachTomTat))
+    {
+        <div style="margin-top:6px"><b>Kế hoạch thực hiện:</b> <span style="white-space:pre-line">@h.KeHoachTomTat</span></div>
+    }
+    @if (kq.LyDoModifierHoSo.Any())
+    {
+        <div class="nang-bac" style="margin-top:6px">
+            <b>Điều chỉnh mức (đề xuất) áp dụng cho mọi vi phạm của hồ sơ:</b> @string.Join("; ", kq.LyDoModifierHoSo).
+            Mỗi vi phạm chỉ nâng tối đa 1 bậc.
+        </div>
+    }
+    @if (Model.Files.Any())
+    {
+        <div style="margin-top:10px">
+            <b>File đính kèm:</b>
+            @foreach (var f in Model.Files)
+            {
+                <span style="margin-right:10px">
+                    @f.TenFile
+                    <a href="@Url.Action("DownloadFile", "PhuongAn", new { id = f.Id, phuongAnId = h.PhuongAnId })" class="btn btn-sm btn-outline-secondary">Tải file</a>
+                    @if (f.TenFile != null && (f.TenFile.ToLower().EndsWith(".docx") || f.TenFile.ToLower().EndsWith(".pdf")))
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-primary btn-xem-noidung" data-id="@f.Id">Xem nội dung</button>
+                    }
+                </span>
+            }
+        </div>
+        <div id="panelNoiDungFile" style="display:none; margin-top:10px; border:1px solid #dde3ec; border-radius:6px;">
+            <div style="background:#eef2f7; padding:6px 12px; display:flex; justify-content:space-between; align-items:center">
+                <span><b id="tenFileDangXem"></b> <span id="nhanNguonOcr" class="label label-warning" style="display:none; font-size:11px; vertical-align:1px">Kết quả OCR — có thể sai sót</span></span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnDongNoiDung">Đóng</button>
+            </div>
+            <div id="canhBaoOcrFile" style="display:none; padding:8px 12px; background:#fff8e1; color:#8a6d3b; border-bottom:1px solid #dde3ec; font-size:12px"></div>
+            <div style="max-height:400px; overflow:auto; padding:10px 12px; white-space:pre-wrap; font-size:13px" id="noiDungFile"></div>
+        </div>
+    }
+</div>
+
+<div id="canhBaoThieu" class="canh-bao-thieu" style="@(kq.CoThieuThongTin ? "" : "display:none")">
+    <b>@MucDoViPhamCalculator.CanhBaoThieuThongTin</b> — còn <span id="soChuaDu">@kq.SoChuaDuThongTin</span> tiêu chí "Chưa đủ thông tin".
+    Không thể hoàn tất đánh giá cho đến khi xử lý hết.
+</div>
+
+<div class="dg-summary">
+    <span class="badge badge-nghiem-trong">Nghiêm trọng: <span id="sumNT">@kq.SoNghiemTrong</span></span>
+    <span class="badge badge-nang">Nặng: <span id="sumNang">@kq.SoNang</span></span>
+    <span class="badge badge-nhe">Nhẹ: <span id="sumNhe">@kq.SoNhe</span></span>
+    <span class="badge badge-khuyen-nghi">Khuyến nghị: <span id="sumKN">@kq.SoKhuyenNghi</span></span>
+    <span>Kết luận đề xuất:
+        <span id="ketLuanBadge" class="badge @KetLuanDanhGia.CssBadge(kq.KetLuanDeXuat)">@KetLuanDanhGia.TenHienThi(kq.KetLuanDeXuat)</span>
+    </span>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-sm btn-default" id="btnMoTatCa">Mở/đóng tất cả nhóm</button>
+    @if (Model.CoTheSua)
+    {
+        <button type="button" class="btn btn-sm btn-primary" id="btnLuu">Lưu nháp</button>
+        <button type="button" class="btn btn-sm btn-success" id="btnHoanTat" @(kq.ChoPhepHoanTat ? "" : "disabled")>Hoàn tất đánh giá</button>
+    }
+    <a class="btn btn-sm btn-default" href="@Url.Action("KetQua", new { danhGiaId = h.Id })">Xem kết quả</a>
+</div>
+
+<form id="frmChecklist" onsubmit="return false;">
+    @Html.AntiForgeryToken()
+    <input type="hidden" id="danhGiaId" value="@h.Id" />
+    @* Khoi tao gia tri khoa hoi so (optimistic lock) ngay khi nap trang — truoc day de rong,
+       khien kiem soat tranh chap chi co hieu luc tu lan luu thu 2 trong CUNG 1 phien, hai
+       nguoi mo trang cung luc van ghi de nhau am tham. Dang chuoi round-trip "o" (ISO 8601) —
+       phai khop voi dang ma LuuChiTiet tra ve, xem DanhGiaController.cs. *@
+    <input type="hidden" id="lastModifiedAt" value="@(h.LastModifiedAt.HasValue ? h.LastModifiedAt.Value.ToString("o") : "")" />
+
+    @foreach (var nhom in Model.TheoNhom)
+    {
+        <div class="dg-nhom">
+            <div class="dg-nhom-head">
+                <span>Nhóm @nhom.Nhom. @nhom.TenNhom</span>
+                <span class="text-muted">@nhom.Items.Count tiêu chí</span>
+            </div>
+            <div class="dg-nhom-body">
+                @foreach (var ct in nhom.Items)
+                {
+                    <div class="tc-row kq-@ct.KetQua" data-id="@ct.TieuChiId" data-macdinh="@ct.MucDoMacDinh">
+                        <div>
+                            <b>@ct.Ma</b> — @ct.TenTieuChi
+                            @if (ct.DeXuat) { <span class="badge badge-khuyen-nghi" title="Tiêu chí do nhóm đề xuất, chưa có căn cứ trực tiếp">Đề xuất</span> }
+                        </div>
+                        <div class="tc-meta">
+                            Căn cứ: @ct.DieuKhoanCanCu · Nguồn: @ct.NguonApDung · Mức gợi ý: @MucDoViPham.TenHienThi(ct.MucDoMacDinh)
+                        </div>
+                        <div class="tc-inputs">
+                            <select class="form-control input-sm sel-kq" @(Model.CoTheSua ? "" : "disabled")>
+                                @foreach (var k in ketQuaList)
+                                {
+                                    <option value="@k" @(ct.KetQua == k ? "selected" : "")>@KetQuaTieuChi.TenHienThi(k)</option>
+                                }
+                            </select>
+                            <select class="form-control input-sm sel-md" style="@(ct.KetQua == KetQuaTieuChi.KhongDat ? "" : "display:none")" @(Model.CoTheSua ? "" : "disabled")
+                                    title="Mức vi phạm do người đánh giá xác nhận (trước điều chỉnh nâng bậc)">
+                                @foreach (var m in MucDoViPham.TatCa)
+                                {
+                                    var chon = (ct.MucDoGoc ?? ct.MucDoMacDinh) == m;
+                                    <option value="@m" @(chon ? "selected" : "")>@(MucDoViPham.TenHienThi(m) + (m == ct.MucDoMacDinh ? " (gợi ý)" : ""))</option>
+                                }
+                            </select>
+                            <span class="md-final">
+                                @if (!string.IsNullOrEmpty(ct.MucDo))
+                                {
+                                    <span class="badge @ct.MucDoCss">@ct.MucDoHienThi</span>
+                                }
+                            </span>
+                            <span class="nang-bac">@ct.LyDoNangBac</span>
+                        </div>
+                        <div class="tc-text">
+                            <textarea class="form-control txt-bc" placeholder="Bằng chứng (trích đoạn trong phương án)" @(Model.CoTheSua ? "" : "readonly")>@ct.BangChung</textarea>
+                            <textarea class="form-control txt-kn" placeholder="Khuyến nghị sửa" @(Model.CoTheSua ? "" : "readonly")>@ct.KhuyenNghi</textarea>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</form>
+
+@section scripts {
+<script>
+(function ($) {
+    var urlLuu = '@Url.Action("LuuChiTiet", "DanhGia")';
+    var timer = null;
+
+    function toast(msg, type) {
+        if (typeof showToast === 'function') showToast(msg, type, type === 'error' ? 180000 : 5000);
+        else alert(msg);
+    }
+    function loading(on) { $('#loadingOverlay').toggleClass('show', !!on); }
+
+    function thuThap() {
+        var arr = [];
+        $('.tc-row').each(function () {
+            var $r = $(this);
+            var kq = $r.find('.sel-kq').val();
+            arr.push({
+                TieuChiId: String($r.data('id')),
+                KetQua: kq,
+                MucDo: kq === 'KhongDat' ? $r.find('.sel-md').val() : null,
+                BangChung: $r.find('.txt-bc').val(),
+                KhuyenNghi: $r.find('.txt-kn').val()
+            });
+        });
+        return arr;
+    }
+
+    // Viec 1 (CLAUDE.md): giu "lastModifiedAt" server tra ve de gui lai o lan luu
+    // tiep theo -> sp_DanhGia_LuuChiTietVaKetLuan so khop tranh ghi de mat du lieu.
+    function capNhatLastModifiedAt(res) {
+        if (res && res.lastModifiedAt) $('#lastModifiedAt').val(res.lastModifiedAt);
+    }
+
+    function capNhatTomTat(t) {
+        if (!t) return;
+        $('#sumNT').text(t.soNghiemTrong);
+        $('#sumNang').text(t.soNang);
+        $('#sumNhe').text(t.soNhe);
+        $('#sumKN').text(t.soKhuyenNghi);
+        $('#soChuaDu').text(t.soChuaDuThongTin);
+        $('#canhBaoThieu').toggle(!!t.coThieuThongTin);
+        $('#ketLuanBadge').attr('class', 'badge ' + (t.ketLuanCss || '')).text(t.ketLuanHienThi);
+        $('#btnHoanTat').prop('disabled', !t.choPhepHoanTat);
+        $.each(t.chiTiet || [], function (_, c) {
+            var $r = $('.tc-row[data-id="' + c.tieuChiId + '"]');
+            var $f = $r.find('.md-final').empty();
+            if (c.mucDo) $('<span class="badge"></span>').addClass(c.mucDoCss).text(c.mucDoHienThi).appendTo($f);
+            $r.find('.nang-bac').text(c.lyDoNangBac || '');
+        });
+    }
+
+    function gui(hoanTat, chiTinhThu, done) {
+        var lmHienCo = $('#lastModifiedAt').val();
+        var payload = JSON.stringify({
+            DanhGiaId: $('#danhGiaId').val(),
+            HoanTat: !!hoanTat,
+            ChiTinhThu: !!chiTinhThu,
+            ChiTiet: thuThap(),
+            LastModifiedAt: lmHienCo ? lmHienCo : null
+        });
+        if (!chiTinhThu) loading(true);
+        $.ajax({
+            url: urlLuu,
+            type: 'POST',
+            data: {
+                __RequestVerificationToken: $('#frmChecklist input[name="__RequestVerificationToken"]').val(),
+                payload: payload
+            }
+        }).done(function (res) {
+            if (res && res.tomTat) capNhatTomTat(res.tomTat);
+            capNhatLastModifiedAt(res);
+            if (done) done(res);
+        }).fail(function () {
+            if (!chiTinhThu) toast('Lỗi kết nối máy chủ, chưa lưu được.', 'error');
+        }).always(function () { if (!chiTinhThu) loading(false); });
+    }
+
+    // Xem truoc: server tinh lai bang Calculator (nguon su that) moi khi doi lua chon.
+    function xemTruoc() {
+        clearTimeout(timer);
+        timer = setTimeout(function () { gui(false, true); }, 300);
+    }
+
+    $(document).on('change', '.sel-kq', function () {
+        var $r = $(this).closest('.tc-row');
+        var kq = $(this).val();
+        $r.attr('class', 'tc-row kq-' + kq);
+        var $md = $r.find('.sel-md');
+        if (kq === 'KhongDat') {
+            if (!$md.data('touched')) $md.val($r.data('macdinh')); // goi y mac dinh, nguoi danh gia duoc sua
+            $md.show();
+        } else {
+            $md.hide();
+        }
+        xemTruoc();
+    });
+    $(document).on('change', '.sel-md', function () { $(this).data('touched', true); xemTruoc(); });
+
+    $('.dg-nhom-head').on('click', function () { $(this).closest('.dg-nhom').toggleClass('collapsed'); });
+    $('#btnMoTatCa').on('click', function () {
+        var anyOpen = $('.dg-nhom:not(.collapsed)').length > 0;
+        $('.dg-nhom').toggleClass('collapsed', anyOpen);
+    });
+
+    $('#btnLuu').on('click', function () {
+        gui(false, false, function (res) {
+            toast(res.message || (res.success ? 'Đã lưu.' : 'Lỗi.'), res.success ? 'success' : 'error');
+        });
+    });
+
+    $('#btnHoanTat').on('click', function () {
+        if (!confirm('Hoàn tất đánh giá và chuyển lãnh đạo duyệt?')) return;
+        gui(true, false, function (res) {
+            if (res.success && res.redirectUrl) {
+                toast(res.message, 'success');
+                window.location.href = res.redirectUrl;
+            } else {
+                toast(res.message || 'Chưa thể hoàn tất.', res.blocked ? 'warning' : 'error');
+            }
+        });
+    });
+
+    // Xem noi dung file .docx/.pdf truc tiep tren trang (khong can mo Word/PDF rieng).
+    // nguon="OCR" (User Story 3 - PDF anh scan qua DeepSeek-OCR): hien nhan canh bao rieng
+    // + truong canhBao (trang khong doc duoc / bi cat bot do qua nhieu trang).
+    $('.btn-xem-noidung').on('click', function () {
+        var id = $(this).data('id');
+        loading(true);
+        $.get('@Url.Action("XemNoiDungFile", "PhuongAn")', { id: id })
+            .done(function (res) {
+                if (res.success) {
+                    $('#tenFileDangXem').text(res.tenFile);
+                    $('#noiDungFile').text(res.noiDung);
+                    $('#nhanNguonOcr').toggle(res.nguon === 'OCR');
+                    $('#canhBaoOcrFile').toggle(!!res.canhBao).text(res.canhBao || '');
+                    $('#panelNoiDungFile').show();
+                } else {
+                    toast(res.message || 'Không đọc được nội dung file.', 'warning');
+                }
+            })
+            .fail(function () { toast('Không thể kết nối tới server.', 'error'); })
+            .always(function () { loading(false); });
+    });
+    $('#btnDongNoiDung').on('click', function () { $('#panelNoiDungFile').hide(); });
+})(jQuery);
+</script>
+}

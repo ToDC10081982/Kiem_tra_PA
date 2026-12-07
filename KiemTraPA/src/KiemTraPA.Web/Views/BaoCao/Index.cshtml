@@ -1,0 +1,250 @@
+@model KiemTraPA.Web.Models.BaoCaoIndexViewModel
+@{
+    ViewBag.Title = "Báo cáo thống kê";
+}
+
+<div class="container-fluid py-3">
+
+    @if (ViewBag.LoiTaiDuLieu != null)
+    {
+        <div class="alert alert-warning">@ViewBag.LoiTaiDuLieu</div>
+    }
+
+    <!-- ===================== Bo loc ===================== -->
+    <div class="card shadow-sm mb-3">
+        <div class="card-body">
+            <form id="baoCaoFilterForm" method="get" action="@Url.Action("Index", "BaoCao")" class="row g-2 align-items-end">
+                <div class="col-6 col-md-2">
+                    <label class="form-label small text-muted mb-1" for="tuNgay">Từ ngày</label>
+                    <input type="text" class="form-control form-control-sm" id="tuNgay" name="tuNgay" value="@Model.Filter.TuNgay" placeholder="dd/MM/yyyy" autocomplete="off" />
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small text-muted mb-1" for="denNgay">Đến ngày</label>
+                    <input type="text" class="form-control form-control-sm" id="denNgay" name="denNgay" value="@Model.Filter.DenNgay" placeholder="dd/MM/yyyy" autocomplete="off" />
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small text-muted mb-1" for="donViId">Đơn vị</label>
+                    <select id="donViId" name="donViId" class="form-select form-select-sm">
+                        @foreach (var item in Model.DonViOptions)
+                        {
+                            <option value="@item.Value" selected="@(item.Selected ? "selected" : null)">@item.Text</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small text-muted mb-1" for="doiCongTacId">Đội công tác</label>
+                    <select id="doiCongTacId" name="doiCongTacId" class="form-select form-select-sm">
+                        @foreach (var item in Model.DoiCongTacOptions)
+                        {
+                            <option value="@item.Value" selected="@(item.Selected ? "selected" : null)">@item.Text</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small text-muted mb-1" for="mucDo">Mức vi phạm</label>
+                    <select id="mucDo" name="mucDo" class="form-select form-select-sm">
+                        @foreach (var item in Model.MucDoOptions)
+                        {
+                            <option value="@item.Value" selected="@(item.Selected ? "selected" : null)">@item.Text</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small text-muted mb-1" for="nhom">Nhóm tiêu chí</label>
+                    <select id="nhom" name="nhom" class="form-select form-select-sm">
+                        @foreach (var item in Model.NhomOptions)
+                        {
+                            <option value="@item.Value" selected="@(item.Selected ? "selected" : null)">@item.Text</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-12 d-flex gap-2 mt-2">
+                    <button type="submit" id="btnApDungFilterBaoCao" class="btn btn-primary btn-sm">Áp dụng</button>
+                    <a href="@Url.Action("Index", "BaoCao")" class="btn btn-outline-secondary btn-sm">Đặt lại</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================== Thong ke theo don vi ===================== -->
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-white"><strong>Thống kê theo đơn vị</strong></div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm table-striped align-middle mb-0" id="tblThongKeDonVi">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Đơn vị</th>
+                            <th class="text-end">Tổng hồ sơ</th>
+                            <th class="text-end">Đạt</th>
+                            <th class="text-end">Đạt có điều kiện</th>
+                            <th class="text-end">Không đạt</th>
+                            <th class="text-end">Nghiêm trọng</th>
+                            <th class="text-end">Nặng</th>
+                            <th class="text-end">Nhẹ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in Model.ThongKeTheoDonVi)
+                        {
+                            <tr>
+                                <td>@r.TenDonVi</td>
+                                <td class="text-end">@r.TongHoSo</td>
+                                <td class="text-end">@r.SoDat</td>
+                                <td class="text-end">@r.SoDatCoDieuKien</td>
+                                <td class="text-end">@r.SoKhongDat</td>
+                                <td class="text-end"><span class="badge badge-nghiem-trong">@r.SoNghiemTrong</span></td>
+                                <td class="text-end"><span class="badge badge-nang">@r.SoNang</span></td>
+                                <td class="text-end"><span class="badge badge-nhe">@r.SoNhe</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== Thong ke theo doi cong tac ===================== -->
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-white"><strong>Thống kê theo đội công tác</strong></div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm table-striped align-middle mb-0" id="tblThongKeDoiCongTac">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Đội công tác</th>
+                            <th>Loại đội</th>
+                            <th>Đơn vị</th>
+                            <th class="text-end">Tổng hồ sơ</th>
+                            <th class="text-end">Đạt</th>
+                            <th class="text-end">Đạt có điều kiện</th>
+                            <th class="text-end">Không đạt</th>
+                            <th class="text-end">Nghiêm trọng</th>
+                            <th class="text-end">Nặng</th>
+                            <th class="text-end">Nhẹ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in Model.ThongKeTheoDoiCongTac)
+                        {
+                            <tr>
+                                <td>@r.TenDoiCongTac</td>
+                                <td>@(r.LoaiDoi == "NhaThau" ? "Nhà thầu" : "Nội bộ")</td>
+                                <td>@r.TenDonVi</td>
+                                <td class="text-end">@r.TongHoSo</td>
+                                <td class="text-end">@r.SoDat</td>
+                                <td class="text-end">@r.SoDatCoDieuKien</td>
+                                <td class="text-end">@r.SoKhongDat</td>
+                                <td class="text-end"><span class="badge badge-nghiem-trong">@r.SoNghiemTrong</span></td>
+                                <td class="text-end"><span class="badge badge-nang">@r.SoNang</span></td>
+                                <td class="text-end"><span class="badge badge-nhe">@r.SoNhe</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== Chi tiet vi pham ===================== -->
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <strong>Chi tiết vi phạm</strong>
+            <form method="post" action="@Url.Action("XuatExcel", "BaoCao")">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="tuNgay" value="@Model.Filter.TuNgay" />
+                <input type="hidden" name="denNgay" value="@Model.Filter.DenNgay" />
+                <input type="hidden" name="donViId" value="@Model.Filter.DonViId" />
+                <input type="hidden" name="doiCongTacId" value="@Model.Filter.DoiCongTacId" />
+                <input type="hidden" name="mucDo" value="@Model.Filter.MucDo" />
+                <input type="hidden" name="nhom" value="@Model.Filter.Nhom" />
+                <button type="submit" class="btn btn-success btn-sm">Xuất Excel</button>
+            </form>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm table-striped align-middle mb-0" id="tblChiTietViPham">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Mã hồ sơ</th>
+                            <th>Công việc</th>
+                            <th>Đội công tác</th>
+                            <th>Đơn vị</th>
+                            <th>Thời gian thực hiện</th>
+                            <th>Mã tiêu chí</th>
+                            <th>Nhóm</th>
+                            <th>Điều khoản căn cứ</th>
+                            <th>Mức vi phạm</th>
+                            <th>Bằng chứng</th>
+                            <th>Khuyến nghị</th>
+                            <th>Ngày đánh giá</th>
+                            <th>Kết luận hồ sơ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in Model.ChiTietViPham)
+                        {
+                            <tr>
+                                <td>@r.MaHoSo</td>
+                                <td>@r.TenCongViec</td>
+                                <td>@r.TenDoiCongTac</td>
+                                <td>@r.TenDonVi</td>
+                                <td>@r.ThoiGianBatDau</td>
+                                <td>@r.MaTieuChi</td>
+                                <td title="@r.TenNhom">@r.Nhom</td>
+                                <td>@r.DieuKhoanCanCu</td>
+                                <td>
+                                    @{
+                                        var cssBadge = r.MucDo == "NghiemTrong" ? "badge-nghiem-trong"
+                                            : r.MucDo == "Nang" ? "badge-nang"
+                                            : r.MucDo == "Nhe" ? "badge-nhe"
+                                            : "badge-khuyen-nghi";
+                                    }
+                                    <span class="badge @cssBadge">@r.MucDoHienThi</span>
+                                </td>
+                                <td>@r.BangChung</td>
+                                <td>@r.KhuyenNghi</td>
+                                <td>@r.NgayDanhGia</td>
+                                <td>
+                                    @{
+                                        var cssKetLuan = r.KetLuanHoSo == "Dat" ? "badge-dat"
+                                            : r.KetLuanHoSo == "DatCoDieuKien" ? "badge-dat-dieu-kien"
+                                            : "badge-khong-dat";
+                                    }
+                                    <span class="badge @cssKetLuan">@r.KetLuanHoSoHienThi</span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    @Html.Partial("_CanhBaoDeXuat")
+</div>
+
+@section Scripts
+{
+    <script>
+        $(function () {
+            var ngonNgu = {
+                search: "Tìm kiếm:",
+                lengthMenu: "Hiển thị _MENU_ dòng",
+                info: "Đang xem _START_ - _END_ / _TOTAL_ dòng",
+                infoEmpty: "Không có dữ liệu",
+                infoFiltered: "(lọc từ _MAX_ dòng)",
+                zeroRecords: "Không tìm thấy dữ liệu phù hợp",
+                paginate: { first: "Đầu", last: "Cuối", next: "Sau", previous: "Trước" }
+            };
+
+            $("#tblThongKeDonVi").DataTable({ language: ngonNgu, pageLength: 10, order: [] });
+            $("#tblThongKeDoiCongTac").DataTable({ language: ngonNgu, pageLength: 10, order: [] });
+            $("#tblChiTietViPham").DataTable({ language: ngonNgu, pageLength: 15, order: [[11, "desc"]] });
+
+            $("#baoCaoFilterForm").on("submit", function () {
+                if (window.showLoading) window.showLoading();
+            });
+        });
+    </script>
+}

@@ -1,0 +1,338 @@
+@{
+    ViewBag.Title = "Đội công tác";
+    var donViOptions = ViewBag.DonViOptions;
+    var loaiDoiOptions = ViewBag.LoaiDoiOptions;
+}
+@Html.AntiForgeryToken()
+
+<div class="kt-page-header d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0">Danh mục Đội công tác</h2>
+        <p class="text-muted mb-0">Quản lý đội công tác (nội bộ / nhà thầu) và danh sách nhân sự tham gia.</p>
+    </div>
+    <button type="button" class="btn btn-primary" id="btnThemDoiCongTac">
+        <i class="bi bi-plus-lg"></i> Thêm đội công tác
+    </button>
+</div>
+
+<div class="card kt-card mb-3">
+    <div class="card-body">
+        <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-3">
+                <label class="form-label small text-muted mb-1">Đơn vị</label>
+                <select id="filterDonViId" class="form-select form-select-sm">
+                    <option value="">-- Tất cả đơn vị --</option>
+                    @foreach (var item in donViOptions)
+                    {
+                        <option value="@item.Value">@item.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label small text-muted mb-1">Loại đội</label>
+                <select id="filterLoaiDoi" class="form-select form-select-sm">
+                    <option value="">-- Tất cả --</option>
+                    @foreach (var item in loaiDoiOptions)
+                    {
+                        <option value="@item.Value">@item.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label small text-muted mb-1">Từ khóa</label>
+                <input type="text" id="filterTuKhoa" class="form-control form-control-sm" placeholder="Tên đội / đội trưởng..." autocomplete="off" />
+            </div>
+            <div class="col-12 col-md-2">
+                <button type="button" id="btnLoc" class="btn btn-outline-primary btn-sm w-100">
+                    <i class="bi bi-funnel"></i> Lọc
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card kt-card">
+    <div class="card-body">
+        <table id="tblDoiCongTac" class="table table-striped table-hover align-middle w-100">
+            <thead>
+                <tr>
+                    <th>Tên đội công tác</th>
+                    <th>Đơn vị</th>
+                    <th>Đội trưởng</th>
+                    <th>Số người</th>
+                    <th>Loại đội</th>
+                    <th>Điện thoại</th>
+                    <th>Hiệu lực</th>
+                    <th class="text-end">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Modal them/sua Doi cong tac -->
+<div class="modal fade" id="modalDoiCongTac" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalDoiCongTacTitle">Thêm đội công tác</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <form id="frmDoiCongTac">
+                    <input type="hidden" id="Id" name="Id" value="0" />
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Tên đội công tác <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="Ten" name="Ten" maxlength="255" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Đơn vị</label>
+                            <select class="form-select" id="DonViId" name="DonViId">
+                                <option value="">-- Chọn đơn vị --</option>
+                                @foreach (var item in donViOptions)
+                                {
+                                    <option value="@item.Value">@item.Text</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Đội trưởng</label>
+                            <input type="text" class="form-control" id="TruongDoi" name="TruongDoi" maxlength="255" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Số người</label>
+                            <input type="number" min="0" class="form-control" id="SoNguoi" name="SoNguoi" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Điện thoại</label>
+                            <input type="text" class="form-control" id="DienThoai" name="DienThoai" maxlength="50" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Loại đội <span class="text-danger">*</span></label>
+                            <select class="form-select" id="LoaiDoi" name="LoaiDoi">
+                                @foreach (var item in loaiDoiOptions)
+                                {
+                                    <option value="@item.Value">@item.Text</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6 d-flex align-items-end">
+                            <div class="form-check">
+                                <input type="checkbox" class="form-check-input" id="HieuLuc" name="HieuLuc" checked="checked" />
+                                <label class="form-check-label" for="HieuLuc">Hiệu lực</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr />
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <strong>Danh sách nhân sự tham gia</strong>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnThemNhanSu">
+                            <i class="bi bi-plus"></i> Thêm nhân sự
+                        </button>
+                    </div>
+                    <table class="table table-sm table-bordered mb-0" id="tblNhanSu">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Họ tên</th>
+                                <th>Chức vụ</th>
+                                <th>Số CCCD</th>
+                                <th style="width:40px;"></th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-primary" id="btnLuuDoiCongTac">
+                    <i class="bi bi-save"></i> Lưu
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var tblDoiCongTac;
+        var modalDoiCongTac;
+
+        function dongNhanSu(ns) {
+            ns = ns || {};
+            return $(
+                '<tr>' +
+                '  <td><input type="text" class="form-control form-control-sm ns-hoten" value="' + (ns.HoTen ? $('<div>').text(ns.HoTen).html() : '') + '" /></td>' +
+                '  <td><input type="text" class="form-control form-control-sm ns-chucvu" value="' + (ns.ChucVu ? $('<div>').text(ns.ChucVu).html() : '') + '" /></td>' +
+                '  <td><input type="text" class="form-control form-control-sm ns-soccd" value="' + (ns.SoCCCD ? $('<div>').text(ns.SoCCCD).html() : '') + '" /></td>' +
+                '  <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger btn-xoa-nhansu"><i class="bi bi-trash"></i></button></td>' +
+                '</tr>'
+            );
+        }
+
+        function layNhanSuJson() {
+            var list = [];
+            $('#tblNhanSu tbody tr').each(function () {
+                var hoTen = $(this).find('.ns-hoten').val();
+                if (!hoTen || !hoTen.trim()) return;
+                list.push({
+                    HoTen: hoTen.trim(),
+                    ChucVu: $(this).find('.ns-chucvu').val(),
+                    SoCCCD: $(this).find('.ns-soccd').val()
+                });
+            });
+            return JSON.stringify(list);
+        }
+
+        function taiLaiBang() {
+            tblDoiCongTac.ajax.reload(null, false);
+        }
+
+        $(function () {
+            modalDoiCongTac = new bootstrap.Modal(document.getElementById('modalDoiCongTac'));
+
+            tblDoiCongTac = $('#tblDoiCongTac').DataTable({
+                ajax: {
+                    url: '@Url.Action("GetList", "DoiCongTac")',
+                    data: function (d) {
+                        d.donViId = $('#filterDonViId').val();
+                        d.loaiDoi = $('#filterLoaiDoi').val();
+                        d.tuKhoa = $('#filterTuKhoa').val();
+                    },
+                    dataSrc: function (json) {
+                        if (!json.success) {
+                            showToast(json.message || 'Không tải được danh sách đội công tác.', 'error', 180000);
+                            return [];
+                        }
+                        return json.data;
+                    }
+                },
+                columns: [
+                    { data: 'Ten' },
+                    { data: 'TenDonVi', defaultContent: '' },
+                    { data: 'TruongDoi', defaultContent: '' },
+                    { data: 'SoNguoi', defaultContent: '' },
+                    { data: 'LoaiDoiHienThi' },
+                    { data: 'DienThoai', defaultContent: '' },
+                    {
+                        data: 'HieuLuc',
+                        render: function (data) {
+                            return data
+                                ? '<span class="badge badge-dat">Hiệu lực</span>'
+                                : '<span class="badge badge-khong-dat">Đã khóa</span>';
+                        }
+                    },
+                    {
+                        data: null,
+                        orderable: false,
+                        className: 'text-end',
+                        render: function (data, type, row) {
+                            var btnToggle = row.HieuLuc
+                                ? '<button class="btn btn-sm btn-outline-warning btn-toggle" data-id="' + row.Id + '" data-hieuluc="false" title="Khóa"><i class="bi bi-lock"></i></button>'
+                                : '<button class="btn btn-sm btn-outline-success btn-toggle" data-id="' + row.Id + '" data-hieuluc="true" title="Mở khóa"><i class="bi bi-unlock"></i></button>';
+                            return '<button class="btn btn-sm btn-outline-primary btn-sua" data-id="' + row.Id + '" title="Sửa"><i class="bi bi-pencil"></i></button> ' + btnToggle;
+                        }
+                    }
+                ],
+                language: {
+                    emptyTable: 'Chưa có đội công tác nào',
+                    zeroRecords: 'Không tìm thấy đội công tác phù hợp'
+                }
+            });
+
+            $('#btnLoc').on('click', taiLaiBang);
+
+            $('#btnThemNhanSu').on('click', function () {
+                $('#tblNhanSu tbody').append(dongNhanSu());
+            });
+            $('#tblNhanSu tbody').on('click', '.btn-xoa-nhansu', function () {
+                $(this).closest('tr').remove();
+            });
+
+            $('#btnThemDoiCongTac').on('click', function () {
+                $('#frmDoiCongTac')[0].reset();
+                $('#Id').val('0');
+                $('#HieuLuc').prop('checked', true);
+                $('#tblNhanSu tbody').empty();
+                $('#modalDoiCongTacTitle').text('Thêm đội công tác');
+                modalDoiCongTac.show();
+            });
+
+            $('#tblDoiCongTac tbody').on('click', '.btn-sua', function () {
+                var id = $(this).data('id');
+                var row = tblDoiCongTac.rows().data().toArray().find(function (r) { return r.Id === id; });
+                if (!row) return;
+
+                $('#Id').val(row.Id);
+                $('#Ten').val(row.Ten);
+                $('#DonViId').val(row.DonViId || '');
+                $('#TruongDoi').val(row.TruongDoi);
+                $('#SoNguoi').val(row.SoNguoi);
+                $('#DienThoai').val(row.DienThoai);
+                $('#LoaiDoi').val(row.LoaiDoi);
+                $('#HieuLuc').prop('checked', row.HieuLuc);
+                $('#tblNhanSu tbody').empty();
+                $('#modalDoiCongTacTitle').text('Sửa đội công tác');
+                modalDoiCongTac.show();
+
+                ajaxPostCoToken('@Url.Action("GetNhanSu", "DoiCongTac")', { id: id })
+                    .done(function (res) {
+                        if (res.success && res.data) {
+                            res.data.forEach(function (ns) { $('#tblNhanSu tbody').append(dongNhanSu(ns)); });
+                        }
+                    });
+            });
+
+            $('#tblDoiCongTac tbody').on('click', '.btn-toggle', function () {
+                var id = $(this).data('id');
+                var hieuLuc = $(this).data('hieuluc');
+
+                ajaxPostCoToken('@Url.Action("ToggleHieuLuc", "DoiCongTac")', { id: id, hieuLuc: hieuLuc })
+                    .done(function (res) {
+                        if (res.success) {
+                            showToast(res.message || 'Cập nhật thành công.', 'success', 5000);
+                            taiLaiBang();
+                        } else {
+                            showToast(res.message || 'Có lỗi xảy ra.', 'error', 180000);
+                        }
+                    })
+                    .fail(function () { showToast('Không thể kết nối tới server.', 'error', 180000); });
+            });
+
+            $('#btnLuuDoiCongTac').on('click', function () {
+                var ten = $('#Ten').val().trim();
+                if (!ten) {
+                    showToast('Vui lòng nhập tên đội công tác.', 'warning', 180000);
+                    return;
+                }
+
+                var data = {
+                    Id: $('#Id').val(),
+                    Ten: ten,
+                    DonViId: $('#DonViId').val(),
+                    TruongDoi: $('#TruongDoi').val(),
+                    SoNguoi: $('#SoNguoi').val(),
+                    LoaiDoi: $('#LoaiDoi').val(),
+                    DienThoai: $('#DienThoai').val(),
+                    HieuLuc: $('#HieuLuc').is(':checked'),
+                    NhanSuJson: layNhanSuJson()
+                };
+
+                ajaxPostCoToken('@Url.Action("Save", "DoiCongTac")', data)
+                    .done(function (res) {
+                        if (res.success) {
+                            showToast(res.message || 'Lưu thành công.', 'success', 5000);
+                            modalDoiCongTac.hide();
+                            taiLaiBang();
+                        } else {
+                            showToast(res.message || 'Có lỗi xảy ra.', 'error', 180000);
+                        }
+                    })
+                    .fail(function () { showToast('Không thể kết nối tới server.', 'error', 180000); });
+            });
+        });
+    </script>
+}
