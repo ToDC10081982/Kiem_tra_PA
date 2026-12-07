@@ -394,12 +394,53 @@
                 return true;
             });
 
+            // Chuan hoa ten (trim + lowercase + gop khoang trang) de so sanh ten Doi cong
+            // tac vs ten "Don vi thi cong" trich tu file - khong phan biet hoa/thuong,
+            // khong phan biet thua/thieu khoang trang.
+            function chuanHoaTenDoi(s) {
+                return (s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+            }
+
+            // Doi chieu "Don vi thi cong" vua trich xuat tu file voi danh sach Doi cong
+            // tac DA CO SAN trong dropdown (KHONG tao moi - Doi cong tac la danh muc phai
+            // duoc tao truoc o man rieng, xem Models\DoiCongTacModels.cs). Chi tra ve option
+            // khi khop DUY NHAT 1 ban ghi (khop nguyen van hoac 1 ben la chuoi con cua ben
+            // kia) - khop 0 hoac >=2 ban ghi thi KHONG tu chon (tranh chon nham), tra ve ly
+            // do de bao nguoi dung tu kiem tra/tao moi trong danh muc.
+            function timDoiCongTacKhop($select, tenNhaThau) {
+                var target = chuanHoaTenDoi(tenNhaThau);
+                if (!target) return { option: null, lyDoKhongChon: null };
+
+                var trungKhop = [];
+                $select.find('option').each(function () {
+                    if (!$(this).val()) return; // bo qua option "-- Chọn đội công tác --"
+                    var tenDoi = chuanHoaTenDoi($(this).text());
+                    if (tenDoi === target || tenDoi.indexOf(target) !== -1 || target.indexOf(tenDoi) !== -1) {
+                        trungKhop.push(this);
+                    }
+                });
+
+                if (trungKhop.length === 1) return { option: trungKhop[0], lyDoKhongChon: null };
+                if (trungKhop.length === 0) {
+                    return {
+                        option: null,
+                        lyDoKhongChon: 'Không tìm thấy đội công tác tên "' + tenNhaThau + '" trong danh mục - ' +
+                            'nếu đây đúng là đội thực hiện công việc, vui lòng tạo mới ở màn Quản lý đội công tác rồi chọn lại.'
+                    };
+                }
+                return {
+                    option: null,
+                    lyDoKhongChon: 'Tìm thấy nhiều hơn 1 đội công tác có tên gần giống "' + tenNhaThau + '" - vui lòng tự chọn đúng đội.'
+                };
+            }
+
             // ===== Nhap nhanh tu 1 hoac nhieu file .docx/.pdf CUNG MOT phuong an (vi du:
             // PATC chinh + bien ban khao sat + so do - xem thuc te ho so mau, CLAUDE.md
             // muc 13 diem 2). Goi TrichXuatGoiY tuan tu cho tung file (KHONG goi dong thoi
             // de tranh qua tai server), gop toan van lai co nhan ten file, goi y Ten cong
-            // viec/Dia diem/Don vi thi cong lay tu file dau tien doc duoc (KHONG tu dien
-            // cac truong khac - xem comment Services\PhuongAnGoiYExtractor.cs) =====
+            // viec/Dia diem/Don vi thi cong lay tu file dau tien doc duoc, va CHON lai (khong
+            // tao moi) Doi cong tac neu ten khop DUY NHAT 1 ban ghi co san trong danh muc
+            // (KHONG tu dien cac truong khac - xem comment Services\PhuongAnGoiYExtractor.cs) =====
             $('#fileNhapNhanh').on('change', function () {
                 var fileList = this.files;
                 if (!fileList || fileList.length === 0) return;
@@ -434,6 +475,7 @@
                     var $ten = $('[name="TenCongViec"]');
                     var $diaDiem = $('[name="DiaDiem"]');
                     var $nhaThau = $('[name="NhaThauDoiTac"]');
+                    var $doiCongTac = $('select[name="DoiCongTacId"]');
                     var toanVanGop = '';
                     var canhBao = [];
 
@@ -442,6 +484,21 @@
                             if (kq.tenCongViec && !$ten.val() && daDien.indexOf('Tên công việc') === -1) { $ten.val(kq.tenCongViec); daDien.push('Tên công việc'); }
                             if (kq.diaDiem && !$diaDiem.val() && daDien.indexOf('Địa điểm') === -1) { $diaDiem.val(kq.diaDiem); daDien.push('Địa điểm'); }
                             if (kq.nhaThauDoiTac && !$nhaThau.val() && daDien.indexOf('Đơn vị thi công') === -1) { $nhaThau.val(kq.nhaThauDoiTac); daDien.push('Đơn vị thi công'); }
+                            // "Đội công tác" la danh muc CO SAN (phai duoc tao truoc o man Quan
+                            // ly doi cong tac - KHONG tu tao moi tu file), nen chi CHON lai 1
+                            // ban ghi DA TON TAI co ten khop voi "Don vi thi cong" vua trich
+                            // xuat duoc, tuyet doi KHONG tu dong them doi moi vao danh muc. Chi
+                            // tu dong chon khi khop DUY NHAT 1 ban ghi - khop 0 hoac >=2 thi de
+                            // trong, bao nguoi dung tu kiem tra/tao moi (tranh chon nham).
+                            if (kq.nhaThauDoiTac && !$doiCongTac.val() && daDien.indexOf('Đội công tác') === -1) {
+                                var ketQuaKhop = timDoiCongTacKhop($doiCongTac, kq.nhaThauDoiTac);
+                                if (ketQuaKhop.option) {
+                                    $doiCongTac.val($(ketQuaKhop.option).val());
+                                    daDien.push('Đội công tác');
+                                } else if (ketQuaKhop.lyDoKhongChon) {
+                                    canhBao.push(ketQuaKhop.lyDoKhongChon);
+                                }
+                            }
                             if (kq.toanVan) {
                                 toanVanGop += (toanVanGop ? '\n\n' : '') + '--- Tệp: ' + kq.tenFile + ' ---\n' + kq.toanVan;
                             }
