@@ -600,10 +600,43 @@ namespace KiemTraPA.Web.Controllers
                 // 13), likely do ToUnicode CMap hong trong font nhung cua PDF.
                 if (PdfTextExtractor.CoDauHieuChuRac(noiDungPdf))
                 {
+                    // Du phong bang OCR (nguoi dung xac nhan muon co 2026-12-07): lop text co
+                    // nhung khong doc duoc, thu render lai trang thanh anh roi OCR nhu nhanh (3)
+                    // (PDF khong co lop text) thay vi tu choi thang. PdfScanOcrService tu loc lai
+                    // tung trang bang chinh 2 heuristic nay nen khong can kiem tra lai ket qua.
+                    KetQuaOcrFile ketQuaOcrDuPhong = null;
+                    try
+                    {
+                        ketQuaOcrDuPhong = await PdfScanOcrService.OcrFileAsync(full);
+                    }
+                    catch (Exception exOcrDuPhong)
+                    {
+                        Cls_Log.LogWrite("PhuongAnController.XemNoiDungFile - loi OCR du phong (chu rac) [" + full + "]: " + exOcrDuPhong);
+                    }
+
+                    if (ketQuaOcrDuPhong != null && ketQuaOcrDuPhong.ThanhCong && !string.IsNullOrWhiteSpace(ketQuaOcrDuPhong.NoiDung))
+                    {
+                        string canhBaoOcrDuPhong = "Lớp text gốc của file bị lỗi mã hoá (chữ rác) nên hệ thống đã thử đọc lại bằng OCR — " +
+                            "kết quả OCR có thể sai sót, vui lòng kiểm tra kỹ.";
+                        if (ketQuaOcrDuPhong.TrangKhongDocDuoc.Count > 0)
+                            canhBaoOcrDuPhong += " OCR không đọc được đủ tin cậy trang: " + string.Join(", ", ketQuaOcrDuPhong.TrangKhongDocDuoc) + ".";
+                        if (ketQuaOcrDuPhong.BiCatBotViQuaNhieuTrang)
+                            canhBaoOcrDuPhong += " File có " + ketQuaOcrDuPhong.SoTrangTongCong + " trang, OCR mới xử lý " + ketQuaOcrDuPhong.SoTrangDaXuLy + " trang đầu.";
+
+                        return Json(new
+                        {
+                            success = true,
+                            tenFile = file.TenFile,
+                            noiDung = ketQuaOcrDuPhong.NoiDung,
+                            nguon = "OCR",
+                            canhBao = canhBaoOcrDuPhong
+                        }, JsonRequestBehavior.AllowGet);
+                    }
+
                     return Json(new
                     {
                         success = false,
-                        message = "Văn bản trích xuất được có thể bị lỗi mã hoá (chữ rác, dù không phải font cũ TCVN3/VNI), chưa hỗ trợ hiển thị tự động nội dung này. " +
+                        message = "Văn bản trích xuất được có thể bị lỗi mã hoá (chữ rác, dù không phải font cũ TCVN3/VNI), đã thử đọc lại bằng OCR nhưng cũng không đủ tin cậy. " +
                                    "Vui lòng mở file đính kèm để đọc."
                     }, JsonRequestBehavior.AllowGet);
                 }
@@ -722,11 +755,53 @@ namespace KiemTraPA.Web.Controllers
                 // ket qua cua buoc nay) deu khong nhan/phan tich nham van ban rac.
                 if (PdfTextExtractor.CoDauHieuChuRac(toanVan))
                 {
+                    // Du phong bang OCR cho rieng PDF (nguoi dung xac nhan muon co 2026-12-07,
+                    // sau khi phat hien file "GL_PA Ung cuu xu ly su co ATTT.pdf"): lop text co
+                    // nhung khong doc duoc, thu render lai trang thanh anh roi OCR nhu nhanh (3),
+                    // giong XemNoiDungFile. Khong ap dung cho .docx - khong co "anh trang" de OCR,
+                    // chu rac o .docx la loi file thuc su, OCR khong giup duoc gi.
+                    if (laPdf)
+                    {
+                        KetQuaOcrFile ketQuaOcrDuPhong = null;
+                        try
+                        {
+                            file.InputStream.Seek(0, SeekOrigin.Begin);
+                            ketQuaOcrDuPhong = await PdfScanOcrService.OcrFileAsync(file.InputStream);
+                        }
+                        catch (Exception exOcrDuPhong)
+                        {
+                            Cls_Log.LogWrite("PhuongAnController.TrichXuatGoiY - loi OCR du phong (chu rac): " + exOcrDuPhong);
+                        }
+
+                        if (ketQuaOcrDuPhong != null && ketQuaOcrDuPhong.ThanhCong && !string.IsNullOrWhiteSpace(ketQuaOcrDuPhong.NoiDung))
+                        {
+                            string canhBaoOcrDuPhong = "Lớp text gốc của file bị lỗi mã hoá (chữ rác) nên hệ thống đã thử đọc lại bằng OCR — " +
+                                "kết quả OCR có thể sai sót, vui lòng kiểm tra kỹ.";
+                            if (ketQuaOcrDuPhong.TrangKhongDocDuoc.Count > 0)
+                                canhBaoOcrDuPhong += " OCR không đọc được đủ tin cậy trang: " + string.Join(", ", ketQuaOcrDuPhong.TrangKhongDocDuoc) + ".";
+                            if (ketQuaOcrDuPhong.BiCatBotViQuaNhieuTrang)
+                                canhBaoOcrDuPhong += " File có " + ketQuaOcrDuPhong.SoTrangTongCong + " trang, OCR mới xử lý " + ketQuaOcrDuPhong.SoTrangDaXuLy + " trang đầu.";
+
+                            var goiYOcr = PhuongAnGoiYExtractor.TrichXuat(ketQuaOcrDuPhong.NoiDung);
+                            return Json(new
+                            {
+                                success = true,
+                                tenCongViec = goiYOcr.TenCongViec,
+                                diaDiem = goiYOcr.DiaDiem,
+                                ngayLapGoiY = goiYOcr.NgayLapGoiY,
+                                toanVan = goiYOcr.ToanVanNoiDung,
+                                nguon = "OCR",
+                                canhBao = canhBaoOcrDuPhong
+                            });
+                        }
+                    }
+
                     return Json(new
                     {
                         success = false,
-                        message = "Văn bản trích xuất được có thể bị lỗi mã hoá (chữ rác, dù không phải font cũ TCVN3/VNI), chưa hỗ trợ gợi ý tự động cho nội dung này. " +
-                                   "Vui lòng tự nhập thông tin."
+                        message = "Văn bản trích xuất được có thể bị lỗi mã hoá (chữ rác, dù không phải font cũ TCVN3/VNI)" +
+                                   (laPdf ? ", đã thử đọc lại bằng OCR nhưng cũng không đủ tin cậy." : ", chưa hỗ trợ gợi ý tự động cho nội dung này.") +
+                                   " Vui lòng tự nhập thông tin."
                     });
                 }
 
@@ -738,7 +813,8 @@ namespace KiemTraPA.Web.Controllers
                     tenCongViec = goiY.TenCongViec,
                     diaDiem = goiY.DiaDiem,
                     ngayLapGoiY = goiY.NgayLapGoiY,
-                    toanVan = goiY.ToanVanNoiDung
+                    toanVan = goiY.ToanVanNoiDung,
+                    nguon = "TrichXuatTrucTiep"
                 });
             }
             catch (Exception ex)

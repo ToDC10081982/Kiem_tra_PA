@@ -420,7 +420,8 @@
                             ketQuaTungFile.push({
                                 tenFile: file.name, success: !!res.success,
                                 tenCongViec: res.tenCongViec, diaDiem: res.diaDiem,
-                                toanVan: res.toanVan, message: res.message
+                                toanVan: res.toanVan, message: res.message,
+                                nguon: res.nguon, canhBao: res.canhBao
                             });
                             return xuLyFile(idx + 1);
                         });
@@ -441,6 +442,12 @@
                             if (kq.toanVan) {
                                 toanVanGop += (toanVanGop ? '\n\n' : '') + '--- Tệp: ' + kq.tenFile + ' ---\n' + kq.toanVan;
                             }
+                            // Du phong OCR (xem PhuongAnController.TrichXuatGoiY) van tra success=true
+                            // nhung do tin cay thap hon trich xuat truc tiep - phai bao cho nguoi
+                            // dung biet de tu kiem tra lai, khong duoc im lang nhu trich xuat binh thuong.
+                            if (kq.nguon === 'OCR' && kq.canhBao) {
+                                canhBao.push(kq.tenFile + ': ' + kq.canhBao);
+                            }
                         } else {
                             canhBao.push(kq.tenFile + ': ' + (kq.message || 'không đọc được'));
                         }
@@ -457,6 +464,16 @@
                     $('#panelToanVanNhapNhanh').text(toanVanDaTrichXuat).hide();
                     $('#panelGoiYAi').hide();
                     $('#ketQuaNhapNhanh').show();
+
+                    // Khong co van ban nao doc duoc (vd file bi chu rac/font cu - xem canhBao
+                    // o tren) - vo hieu hoa 2 nut nay thay vi de nguoi dung bam vao va nhan
+                    // thong bao chung chung "chua chon file", gay hieu lam vi ho RO RANG da
+                    // chon file (phat hien tu man hinh thuc te 2026-12-07, file "GL_PA Ung cuu
+                    // xu ly su co ATTT.pdf").
+                    var coNoiDung = !!toanVanDaTrichXuat;
+                    $('#btnXemToanVanNhapNhanh, #btnPhanTichAi')
+                        .prop('disabled', !coNoiDung)
+                        .attr('title', coNoiDung ? '' : 'Không có nội dung khả dụng - tất cả tệp đã chọn đều không đọc được (xem ghi chú ở trên).');
 
                     // Tu dong gan TAT CA file da chon vao o "Dinh kem file" chinh thuc, de khong phai chon lai.
                     try {
@@ -497,7 +514,7 @@
 
             $('#btnPhanTichAi').on('click', function () {
                 if (!toanVanDaTrichXuat) {
-                    if (window.showToast) window.showToast('Vui lòng chọn file ở mục "Nhập nhanh" trước.', 'warning', 180000);
+                    if (window.showToast) window.showToast('Không có nội dung khả dụng để phân tích (tệp đã chọn không đọc được - xem ghi chú ở trên).', 'warning', 180000);
                     return;
                 }
                 var $btn = $(this);
