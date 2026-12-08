@@ -559,8 +559,11 @@
             // PATC chinh + bien ban khao sat + so do - xem thuc te ho so mau, CLAUDE.md
             // muc 13 diem 2). Goi TrichXuatGoiY tuan tu cho tung file (KHONG goi dong thoi
             // de tranh qua tai server), gop toan van lai co nhan ten file, goi y Ten cong
-            // viec/Dia diem/Don vi thi cong lay tu file dau tien doc duoc, va CHON lai (khong
-            // tao moi) Doi cong tac neu ten khop DUY NHAT 1 ban ghi co san trong danh muc
+            // viec/Dia diem/Don vi thi cong lay tu file dau tien doc duoc. Doi cong tac: CHON
+            // lai ban ghi co san neu ten khop DUY NHAT 1, hoac TU DONG TAO MOI qua
+            // /DoiCongTac/Save neu khop 0 ban ghi (yeu cau nguoi dung 2026-12-07: "AI không
+            // điền được thì tôi mới phải điền" - xem ham xuLyDoiCongTacTuDong phia duoi); khop
+            // >=2 ban ghi gan giong thi VAN de nguoi dung tu chon, khong tu doan
             // (KHONG tu dien cac truong khac - xem comment Services\PhuongAnGoiYExtractor.cs) =====
             $('#fileNhapNhanh').on('change', function () {
                 var fileList = this.files;
@@ -605,28 +608,6 @@
                             if (kq.tenCongViec && !$ten.val() && daDien.indexOf('Tên công việc') === -1) { $ten.val(kq.tenCongViec); daDien.push('Tên công việc'); }
                             if (kq.diaDiem && !$diaDiem.val() && daDien.indexOf('Địa điểm') === -1) { $diaDiem.val(kq.diaDiem); daDien.push('Địa điểm'); }
                             if (kq.nhaThauDoiTac && !$nhaThau.val() && daDien.indexOf('Đơn vị thi công') === -1) { $nhaThau.val(kq.nhaThauDoiTac); daDien.push('Đơn vị thi công'); }
-                            // "Đội công tác" la danh muc CO SAN (phai duoc tao truoc o man Quan
-                            // ly doi cong tac - KHONG tu tao moi tu file), nen chi CHON lai 1
-                            // ban ghi DA TON TAI co ten khop voi "Don vi thi cong" vua trich
-                            // xuat duoc, tuyet doi KHONG tu dong them doi moi vao danh muc. Chi
-                            // tu dong chon khi khop DUY NHAT 1 ban ghi - khop 0 hoac >=2 thi de
-                            // trong, bao nguoi dung tu kiem tra/tao moi (tranh chon nham).
-                            if (kq.nhaThauDoiTac && !$doiCongTac.val() && daDien.indexOf('Đội công tác') === -1) {
-                                var ketQuaKhop = timDoiCongTacKhop($doiCongTac, kq.nhaThauDoiTac);
-                                if (ketQuaKhop.option) {
-                                    $doiCongTac.val($(ketQuaKhop.option).val());
-                                    daDien.push('Đội công tác');
-                                } else if (ketQuaKhop.lyDoKhongChon) {
-                                    canhBao.push(ketQuaKhop.lyDoKhongChon);
-                                    // Ghi nho de nut "+" (them nhanh doi cong tac) tu dien san
-                                    // ten, khoi nguoi dung phai go lai - chi ghi khi khop 0 ban
-                                    // ghi (truong hop "khop >=2" nguoi dung phai TU chon dung
-                                    // ban ghi co san, khong phai tao moi).
-                                    if (ketQuaKhop.lyDoKhongChon.indexOf('Không tìm thấy') === 0) {
-                                        tenDoiGoiYChuaTao = kq.nhaThauDoiTac;
-                                    }
-                                }
-                            }
                             if (kq.toanVan) {
                                 toanVanGop += (toanVanGop ? '\n\n' : '') + '--- Tệp: ' + kq.tenFile + ' ---\n' + kq.toanVan;
                             }
@@ -641,37 +622,95 @@
                         }
                     });
 
-                    var thongBao = daDien.length > 0
-                        ? 'Đã gợi ý điền: ' + daDien.join(', ') + ' (từ ' + files.length + ' tệp đã chọn). Vui lòng kiểm tra lại, và tự nhập các trường còn lại (ngày giờ, kế hoạch thực hiện, thông tin ANM khai báo...).'
-                        : 'Không nhận diện được Tên công việc / Địa điểm từ nội dung các tệp đã chọn. Vui lòng tự nhập toàn bộ thông tin (xem toàn văn bên dưới để tham khảo).';
-                    if (canhBao.length > 0) {
-                        thongBao += ' Lưu ý: ' + canhBao.join('; ') + '.';
-                    }
-                    $('#thongBaoNhapNhanh').text(thongBao);
-                    toanVanDaTrichXuat = toanVanGop;
-                    $('#panelToanVanNhapNhanh').text(toanVanDaTrichXuat).hide();
-                    $('#panelGoiYAi').hide();
-                    $('#ketQuaNhapNhanh').show();
+                    // "Đội công tác" la truong BAT BUOC nhung dropdown chi cho CHON tu danh
+                    // muc, khong cho go tu do - truoc day gap no het khi chua co san ban ghi
+                    // (nguoi dung phan anh 2026-12-07: "AI không điền được thì tôi mới phải
+                    // điền"). Nen: KHOP ban ghi co san neu tim thay DUY NHAT 1 (an toan, chi
+                    // chon lai), con khop 0 ban ghi thi TU DONG TAO MOI qua API da co san
+                    // /DoiCongTac/Save (KHONG hoi xac nhan - dung theo yeu cau nguoi dung, vi
+                    // day la du lieu it rui ro: chi 1 ten cong ty, khong phai quyet dinh
+                    // Dat/Khong dat). Khop >=2 ban ghi GAN GIONG thi VAN de nguoi dung tu
+                    // chon (nut "+" van con de du phong) - tu doan sai trong truong hop nay
+                    // de lai hau qua lon hon (gan nham phuong an vao sai doi).
+                    function xuLyDoiCongTacTuDong() {
+                        return new Promise(function (resolve) {
+                            var tenNhaThau = $nhaThau.val();
+                            if (!tenNhaThau || $doiCongTac.val()) { resolve(); return; }
 
-                    // Khong co van ban nao doc duoc (vd file bi chu rac/font cu - xem canhBao
-                    // o tren) - vo hieu hoa 2 nut nay thay vi de nguoi dung bam vao va nhan
-                    // thong bao chung chung "chua chon file", gay hieu lam vi ho RO RANG da
-                    // chon file (phat hien tu man hinh thuc te 2026-12-07, file "GL_PA Ung cuu
-                    // xu ly su co ATTT.pdf").
-                    var coNoiDung = !!toanVanDaTrichXuat;
-                    $('#btnXemToanVanNhapNhanh, #btnPhanTichAi')
-                        .prop('disabled', !coNoiDung)
-                        .attr('title', coNoiDung ? '' : 'Không có nội dung khả dụng - tất cả tệp đã chọn đều không đọc được (xem ghi chú ở trên).');
+                            var ketQuaKhop = timDoiCongTacKhop($doiCongTac, tenNhaThau);
+                            if (ketQuaKhop.option) {
+                                $doiCongTac.val($(ketQuaKhop.option).val());
+                                daDien.push('Đội công tác');
+                                resolve();
+                                return;
+                            }
 
-                    // Tu dong gan TAT CA file da chon vao o "Dinh kem file" chinh thuc, de khong phai chon lai.
-                    try {
-                        var dt = new DataTransfer();
-                        files.forEach(function (f) { dt.items.add(f); });
-                        document.querySelector('input[name="FileDinhKem"]').files = dt.files;
-                    } catch (e) {
-                        // Trinh duyet cu khong ho tro DataTransfer gan vao input file - bo qua,
-                        // nguoi dung tu chon lai file o muc "Dinh kem file" la duoc.
+                            if (!ketQuaKhop.lyDoKhongChon || ketQuaKhop.lyDoKhongChon.indexOf('Không tìm thấy') !== 0) {
+                                // Khop >=2 ban ghi gan giong - khong tu doan, de nguoi dung tu chon.
+                                if (ketQuaKhop.lyDoKhongChon) canhBao.push(ketQuaKhop.lyDoKhongChon);
+                                resolve();
+                                return;
+                            }
+
+                            ajaxPostCoToken('@Url.Action("Save", "DoiCongTac")', {
+                                Id: '0', Ten: tenNhaThau, DonViId: '', LoaiDoi: 'NhaThau',
+                                HieuLuc: true, NhanSuJson: '[]'
+                            }).done(function (res) {
+                                if (res.success) {
+                                    $doiCongTac.append($('<option>', { value: res.id, text: tenNhaThau }));
+                                    $doiCongTac.val(res.id);
+                                    daDien.push('Đội công tác (tự tạo mới trong danh mục)');
+                                } else {
+                                    // Vd nguoi dung khong co quyen Admin/NguoiDanhGia (xem
+                                    // DoiCongTacController.Save) - khong tu tao duoc, roi lai
+                                    // nhu truoc: bao canh bao + nut "+" lam du phong thu cong.
+                                    canhBao.push('Không tự tạo được đội công tác "' + tenNhaThau + '": ' + (res.message || 'có lỗi xảy ra') + ' - vui lòng bấm nút "+" cạnh dropdown để tự tạo.');
+                                    tenDoiGoiYChuaTao = tenNhaThau;
+                                }
+                            }).fail(function () {
+                                canhBao.push('Không kết nối được tới server để tự tạo đội công tác "' + tenNhaThau + '" - vui lòng bấm nút "+" cạnh dropdown để tự tạo.');
+                                tenDoiGoiYChuaTao = tenNhaThau;
+                            }).always(function () { resolve(); });
+                        });
                     }
+
+                    // PHAI return de outer Promise (xuLyFile(0).then(...).finally(...)) cho
+                    // doi buoc nay xong roi moi an loading overlay - neu khong, hideLoading se
+                    // chay NGAY sau phan dong bo o tren, trong khi lenh goi API tao Doi cong
+                    // tac (ajaxPostCoToken) van con dang chay ngam.
+                    return xuLyDoiCongTacTuDong().then(function () {
+                        var thongBao = daDien.length > 0
+                            ? 'Đã gợi ý điền: ' + daDien.join(', ') + ' (từ ' + files.length + ' tệp đã chọn). Vui lòng kiểm tra lại, và tự nhập các trường còn lại (ngày giờ, kế hoạch thực hiện, thông tin ANM khai báo...).'
+                            : 'Không nhận diện được Tên công việc / Địa điểm từ nội dung các tệp đã chọn. Vui lòng tự nhập toàn bộ thông tin (xem toàn văn bên dưới để tham khảo).';
+                        if (canhBao.length > 0) {
+                            thongBao += ' Lưu ý: ' + canhBao.join('; ') + '.';
+                        }
+                        $('#thongBaoNhapNhanh').text(thongBao);
+                        toanVanDaTrichXuat = toanVanGop;
+                        $('#panelToanVanNhapNhanh').text(toanVanDaTrichXuat).hide();
+                        $('#panelGoiYAi').hide();
+                        $('#ketQuaNhapNhanh').show();
+
+                        // Khong co van ban nao doc duoc (vd file bi chu rac/font cu - xem canhBao
+                        // o tren) - vo hieu hoa 2 nut nay thay vi de nguoi dung bam vao va nhan
+                        // thong bao chung chung "chua chon file", gay hieu lam vi ho RO RANG da
+                        // chon file (phat hien tu man hinh thuc te 2026-12-07, file "GL_PA Ung cuu
+                        // xu ly su co ATTT.pdf").
+                        var coNoiDung = !!toanVanDaTrichXuat;
+                        $('#btnXemToanVanNhapNhanh, #btnPhanTichAi')
+                            .prop('disabled', !coNoiDung)
+                            .attr('title', coNoiDung ? '' : 'Không có nội dung khả dụng - tất cả tệp đã chọn đều không đọc được (xem ghi chú ở trên).');
+
+                        // Tu dong gan TAT CA file da chon vao o "Dinh kem file" chinh thuc, de khong phai chon lai.
+                        try {
+                            var dt = new DataTransfer();
+                            files.forEach(function (f) { dt.items.add(f); });
+                            document.querySelector('input[name="FileDinhKem"]').files = dt.files;
+                        } catch (e) {
+                            // Trinh duyet cu khong ho tro DataTransfer gan vao input file - bo qua,
+                            // nguoi dung tu chon lai file o muc "Dinh kem file" la duoc.
+                        }
+                    });
                 }).finally(function () {
                     if (window.hideLoading) window.hideLoading();
                 });
