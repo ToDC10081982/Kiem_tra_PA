@@ -21,3 +21,9 @@ quy_dinh_ATTT/*.tmp
 *.DotSettings.user
 Thumbs.db
 __pycache__/
+
+# SQL Server Docker: mat khau cuc bo
+KiemTraPA/docker/.env
+KiemTraPA/src/KiemTraPA.Web/App_Data/ketnoi.local.config
+KiemTraPA/tools/
+KiemTraPA/src/KiemTraPA.Web/App_Data/admin_mat_khau_lan_dau.txt
