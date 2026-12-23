@@ -83,9 +83,13 @@ namespace KiemTraPA.Web.Services
             var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
             string json = serializer.Serialize(payload);
 
+            // H: chi gui toi may noi bo, khong dung mo hinh dam may, khong theo chuyen huong.
+            string loiCauHinh = SoBoKiemTraService.KiemHostNoiBo(OllamaHost) ?? SoBoKiemTraService.KiemModel(OcrModel);
+            if (loiCauHinh != null) return new KetQuaOcrTrang { ThanhCong = false, ThongBaoLoi = loiCauHinh };
+
             try
             {
-                using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(TimeoutGiay) })
+                using (var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(TimeoutGiay) })
                 {
                     var content = new StringContent(json, Encoding.UTF8, "application/json");
                     var resp = await client.PostAsync(OllamaHost.TrimEnd('/') + "/api/generate", content);
@@ -93,7 +97,11 @@ namespace KiemTraPA.Web.Services
                     if (!resp.IsSuccessStatusCode)
                     {
                         string body = await resp.Content.ReadAsStringAsync();
-                        Cls_Log.LogWrite("DeepSeekOcrClient: HTTP " + (int)resp.StatusCode + " - " + body);
+                        // Khong ghi than phan hoi tho vao log (co the chua lai noi dung trang ho so) -
+                        // chi ghi do dai + 200 ky tu dau sau khi bo xuong dong.
+                        string tomTat = (body ?? "").Replace("\r", " ").Replace("\n", " ");
+                        if (tomTat.Length > 200) tomTat = tomTat.Substring(0, 200) + "...";
+                        Cls_Log.LogWrite("DeepSeekOcrClient: HTTP " + (int)resp.StatusCode + " - do dai phan hoi=" + (body ?? "").Length + " - " + tomTat);
                         return new KetQuaOcrTrang { ThanhCong = false, ThongBaoLoi = "Máy chủ OCR nội bộ trả lỗi (HTTP " + (int)resp.StatusCode + ")." };
                     }
 
@@ -111,7 +119,7 @@ namespace KiemTraPA.Web.Services
             catch (HttpRequestException ex)
             {
                 Cls_Log.LogWrite("DeepSeekOcrClient: khong ket noi duoc " + OllamaHost + " - " + ex);
-                return new KetQuaOcrTrang { ThanhCong = false, ThongBaoLoi = "Không kết nối được tới máy chủ OCR nội bộ (" + OllamaHost + "). Có thể máy không ở trong mạng nội bộ PTC1." };
+                return new KetQuaOcrTrang { ThanhCong = false, ThongBaoLoi = "Không kết nối được tới máy chủ OCR nội bộ. Có thể máy không ở trong mạng nội bộ PTC1." };
             }
             catch (Exception ex)
             {

@@ -25,6 +25,9 @@ namespace KiemTraPA.Web.Helpers
             public long? DonViId { get; set; }
             public string VaiTro { get; set; }
             public string HoTen { get; set; }
+            /// <summary>Khong luu trong ticket (chi dat qua GhiDeTuCsdl).</summary>
+            [ScriptIgnore]
+            public bool PhaiDoiMatKhau { get; set; }
         }
 
         /// <summary>
@@ -84,6 +87,49 @@ namespace KiemTraPA.Web.Helpers
         /// <summary>Ho ten nguoi dang nhap (hien thi tren header).</summary>
         public static string HoTen => GetTicketData()?.HoTen;
 
+        /// <summary>
+        /// T4: true neu tai khoan bi bat buoc doi mat khau (TaiKhoan.PhaiDoiMatKhau, cot them o
+        /// database\23_fix_baocao_donvi.sql). Gia tri lay tu CSDL moi &lt;= 2 phut (xem
+        /// Global.asax.cs KiemTraTaiKhoanTuCsdl), KHONG luu trong ticket. CSDL chua chay script
+        /// 23 -> luon false (khong chan dang nhap).
+        /// </summary>
+        public static bool PhaiDoiMatKhau => GetTicketData()?.PhaiDoiMatKhau ?? false;
+
+        /// <summary>
+        /// T4: ghi de thong tin nguoi dung cua request hien tai bang gia tri doc tu CSDL (VaiTro,
+        /// DonViId, HoTen moi nhat), de doi vai tro/don vi/khoa tai khoan co hieu luc trong
+        /// &lt;= 2 phut ma khong phai cho ticket het han (truoc day ticket song 8 gio).
+        /// </summary>
+        public static void GhiDeTuCsdl(long userId, long? donViId, string vaiTro, string hoTen, bool phaiDoiMatKhau)
+        {
+            var ctx = HttpContext.Current;
+            if (ctx == null) return;
+            ctx.Items[HttpContextCacheKey] = new TicketData
+            {
+                UserId = userId,
+                DonViId = donViId,
+                VaiTro = vaiTro,
+                HoTen = hoTen,
+                PhaiDoiMatKhau = phaiDoiMatKhau
+            };
+        }
+
+        /// <summary>Danh sach vai tro hop le (whitelist, khop TaiKhoan.VaiTro va Cls_DanhMuc.GetVaiTroList).</summary>
+        public static readonly string[] VaiTroHopLe = { "Admin", "NguoiDanhGia", "LanhDaoDuyet" };
+
+        /// <summary>True neu chuoi la 1 vai tro hop le (phan biet hoa/thuong dung nhu luu trong CSDL).</summary>
+        public static bool LaVaiTroHopLe(string vaiTro)
+        {
+            return !string.IsNullOrWhiteSpace(vaiTro) && VaiTroHopLe.Contains(vaiTro.Trim(), StringComparer.Ordinal);
+        }
+
+        /// <summary>
+        /// T2: nguoi dung KHONG phai Admin ma tai khoan chua gan don vi (DonViId NULL) -> khong co
+        /// pham vi du lieu nao. Cac man hinh Dashboard/BaoCao/DoiCongTac/PhuongAn phai tra rong /
+        /// tu choi thay vi truyen @DonViId = NULL xuong SP (NULL o SP nghia la "tat ca don vi").
+        /// </summary>
+        public static bool KhongCoPhamViDonVi => !CoVaiTro("Admin") && !DonViId.HasValue;
+
         /// <summary>Sinh salt ngau nhien (base64) dung khi tao tai khoan moi.</summary>
         public static string GenerateSalt()
         {
@@ -138,15 +184,16 @@ namespace KiemTraPA.Web.Helpers
         /// <summary>
         /// Phan quyen theo don vi (chong IDOR - CLAUDE.md "khong tin tham so DonViId do
         /// client gui len"): Admin xem/sua duoc tat ca; nguoi dung khac chi duoc xem/sua
-        /// ban ghi cung DonViId voi minh. Ban ghi khong gan don vi (donViIdBanGhi = NULL)
-        /// thi cho phep moi nguoi da dang nhap (cung quy uoc voi DanhGiaController.CoQuyenDonVi).
+        /// ban ghi cung DonViId voi minh. T3 (ra soat 2026-12-23): ban ghi KHONG gan don vi
+        /// (donViIdBanGhi = NULL) chi Admin duoc xem/sua - truoc day cho moi nguoi da dang
+        /// nhap, lam lo ho so/doi cong tac "mo coi" cho moi don vi.
         /// </summary>
         public static bool CoQuyenDonVi(long? donViIdBanGhi)
         {
             if (CoVaiTro("Admin")) return true;
             var donViUser = DonViId;
             if (!donViUser.HasValue) return false;
-            return !donViIdBanGhi.HasValue || donViIdBanGhi.Value == donViUser.Value;
+            return donViIdBanGhi.HasValue && donViIdBanGhi.Value == donViUser.Value;
         }
     }
 }

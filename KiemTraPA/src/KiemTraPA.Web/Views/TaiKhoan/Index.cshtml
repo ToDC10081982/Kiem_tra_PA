@@ -186,11 +186,11 @@
                     }
                 },
                 columns: [
-                    { data: 'HoTen' },
-                    { data: 'TenDangNhap' },
-                    { data: 'Email' },
-                    { data: 'VaiTro' },
-                    { data: 'TenDonVi', defaultContent: '' },
+                    { data: 'HoTen', render: dtText },
+                    { data: 'TenDangNhap', render: dtText },
+                    { data: 'Email', render: dtText },
+                    { data: 'VaiTro', render: dtText },
+                    { data: 'TenDonVi', defaultContent: '', render: dtText },
                     {
                         data: 'HieuLuc',
                         render: function (data) {
@@ -199,17 +199,17 @@
                                 : '<span class="badge badge-khong-dat">Đã khóa</span>';
                         }
                     },
-                    { data: 'NgayTaoStr' },
+                    { data: 'NgayTaoStr', render: dtText },
                     {
                         data: null,
                         orderable: false,
                         className: 'text-end',
                         render: function (data, type, row) {
                             var btnToggle = row.HieuLuc
-                                ? '<button class="btn btn-sm btn-outline-warning btn-toggle" data-id="' + row.Id + '" data-hieuluc="false" title="Khóa"><i class="bi bi-lock"></i></button>'
-                                : '<button class="btn btn-sm btn-outline-success btn-toggle" data-id="' + row.Id + '" data-hieuluc="true" title="Mở khóa"><i class="bi bi-unlock"></i></button>';
-                            return '<button class="btn btn-sm btn-outline-primary btn-vaitro" data-id="' + row.Id + '" data-vaitro="' + row.VaiTro + '" data-donvi="' + (row.DonViId || '') + '" title="Đổi vai trò/đơn vị"><i class="bi bi-person-gear"></i></button> ' +
-                                '<button class="btn btn-sm btn-outline-secondary btn-matkhau" data-id="' + row.Id + '" title="Đặt lại mật khẩu"><i class="bi bi-key"></i></button> ' + btnToggle;
+                                ? '<button class="btn btn-sm btn-outline-warning btn-toggle" data-id="' + escapeHtml(row.Id) + '" data-hieuluc="false" title="Khóa"><i class="bi bi-lock"></i></button>'
+                                : '<button class="btn btn-sm btn-outline-success btn-toggle" data-id="' + escapeHtml(row.Id) + '" data-hieuluc="true" title="Mở khóa"><i class="bi bi-unlock"></i></button>';
+                            return '<button class="btn btn-sm btn-outline-primary btn-vaitro" data-id="' + escapeHtml(row.Id) + '" data-vaitro="' + escapeHtml(row.VaiTro) + '" data-donvi="' + escapeHtml(row.DonViId || '') + '" title="Đổi vai trò/đơn vị"><i class="bi bi-person-gear"></i></button> ' +
+                                '<button class="btn btn-sm btn-outline-secondary btn-matkhau" data-id="' + escapeHtml(row.Id) + '" title="Đặt lại mật khẩu"><i class="bi bi-key"></i></button> ' + btnToggle;
                         }
                     }
                 ],

@@ -192,18 +192,18 @@
             }
 
             var cols = [
-                { data: 'Ma', defaultContent: '' },
+                { data: 'Ma', defaultContent: '', render: dtText },
                 {
                     data: null,
-                    render: function (data, type, row) { return row.Nhom + ' - ' + (row.TenNhom || ''); }
+                    render: function (data, type, row) { return type === 'display' ? escapeHtml(row.Nhom) + ' - ' + escapeHtml(row.TenNhom || '') : row.Nhom + ' - ' + (row.TenNhom || ''); }
                 },
-                { data: 'NoiDung', defaultContent: '' },
-                { data: 'DieuKhoanCanCu', defaultContent: '' },
-                { data: 'NguonApDung', defaultContent: '' },
+                { data: 'NoiDung', defaultContent: '', render: dtText },
+                { data: 'DieuKhoanCanCu', defaultContent: '', render: dtText },
+                { data: 'NguonApDung', defaultContent: '', render: dtText },
                 {
                     data: null,
                     render: function (data, type, row) {
-                        return '<span class="badge ' + row.MucDoBadgeCss + '">' + row.MucDoHienThi + '</span>';
+                        return '<span class="badge ' + escapeHtml(row.MucDoBadgeCss) + '">' + escapeHtml(row.MucDoHienThi) + '</span>';
                     }
                 },
                 {
@@ -212,7 +212,7 @@
                         return data ? '<span class="badge bg-warning text-dark">Đề xuất</span>' : '';
                     }
                 },
-                { data: 'DieuKienApDung', defaultContent: '<span class="text-muted">Luôn áp dụng</span>' },
+                { data: 'DieuKienApDung', render: function (data, type) { return data ? dtText(data, type) : (type === 'display' ? '<span class="text-muted">Luôn áp dụng</span>' : ''); } },
                 {
                     data: 'HieuLuc',
                     render: function (data) {
@@ -230,9 +230,9 @@
                     className: 'text-end',
                     render: function (data, type, row) {
                         var btnToggle = row.HieuLuc
-                            ? '<button class="btn btn-sm btn-outline-warning btn-toggle" data-id="' + row.Id + '" data-hieuluc="false" title="Ngừng áp dụng"><i class="bi bi-pause-circle"></i></button>'
-                            : '<button class="btn btn-sm btn-outline-success btn-toggle" data-id="' + row.Id + '" data-hieuluc="true" title="Kích hoạt lại"><i class="bi bi-play-circle"></i></button>';
-                        return '<button class="btn btn-sm btn-outline-primary btn-sua" data-id="' + row.Id + '" title="Sửa"><i class="bi bi-pencil"></i></button> ' + btnToggle;
+                            ? '<button class="btn btn-sm btn-outline-warning btn-toggle" data-id="' + escapeHtml(row.Id) + '" data-hieuluc="false" title="Ngừng áp dụng"><i class="bi bi-pause-circle"></i></button>'
+                            : '<button class="btn btn-sm btn-outline-success btn-toggle" data-id="' + escapeHtml(row.Id) + '" data-hieuluc="true" title="Kích hoạt lại"><i class="bi bi-play-circle"></i></button>';
+                        return '<button class="btn btn-sm btn-outline-primary btn-sua" data-id="' + escapeHtml(row.Id) + '" title="Sửa"><i class="bi bi-pencil"></i></button> ' + btnToggle;
                     }
                 });
             }

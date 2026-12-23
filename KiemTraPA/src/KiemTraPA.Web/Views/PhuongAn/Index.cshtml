@@ -153,9 +153,9 @@
                     }
                 },
                 columns: [
-                    { data: 'MaHoSo' },
-                    { data: 'TenDoiCongTac', defaultContent: '' },
-                    { data: 'TenDonVi', defaultContent: '' },
+                    { data: 'MaHoSo', render: dtText },
+                    { data: 'TenDoiCongTac', defaultContent: '', render: dtText },
+                    { data: 'TenDonVi', defaultContent: '', render: dtText },
                     {
                         data: null,
                         render: function (data, type, row) {
@@ -178,27 +178,27 @@
                             return '<span title="' + thoat(s) + '">' + thoat(s.length > 80 ? s.substring(0, 80) + '…' : s) + '</span>';
                         }
                     },
-                    { data: 'LoaiHeThongHienThi' },
+                    { data: 'LoaiHeThongHienThi', render: dtText },
                     {
                         data: null,
                         render: function (data, type, row) {
-                            return '<span class="badge ' + row.TrangThaiCss + '">' + thoat(row.TrangThaiHienThi) + '</span>';
+                            return '<span class="badge ' + thoat(row.TrangThaiCss) + '">' + thoat(row.TrangThaiHienThi) + '</span>';
                         }
                     },
                     {
                         data: null,
                         render: function (data, type, row) {
                             if (!row.KetLuan) return '<span class="text-muted">—</span>';
-                            return '<span class="badge ' + row.KetLuanCss + '">' + thoat(row.KetLuanHienThi) + '</span>';
+                            return '<span class="badge ' + thoat(row.KetLuanCss) + '">' + thoat(row.KetLuanHienThi) + '</span>';
                         }
                     },
                     {
                         data: null,
                         className: 'text-nowrap',
                         render: function (data, type, row) {
-                            return '<span class="badge badge-nghiem-trong" title="Nghiêm trọng">' + row.SoNghiemTrong + '</span> ' +
-                                '<span class="badge badge-nang" title="Nặng">' + row.SoNang + '</span> ' +
-                                '<span class="badge badge-nhe" title="Nhẹ">' + row.SoNhe + '</span>';
+                            return '<span class="badge badge-nghiem-trong" title="Nghiêm trọng">' + thoat(row.SoNghiemTrong) + '</span> ' +
+                                '<span class="badge badge-nang" title="Nặng">' + thoat(row.SoNang) + '</span> ' +
+                                '<span class="badge badge-nhe" title="Nhẹ">' + thoat(row.SoNhe) + '</span>';
                         }
                     },
                     {
@@ -206,8 +206,8 @@
                         orderable: false,
                         className: 'text-end',
                         render: function (data, type, row) {
-                            var html = '<a class="btn btn-sm btn-outline-primary" href="/PhuongAn/Form?id=' + row.Id + '" title="Xem / sửa"><i class="bi bi-pencil"></i></a> ';
-                            html += '<a class="btn btn-sm btn-outline-success" href="/DanhGia/BatDauDanhGia?phuongAnId=' + row.Id + '" title="Đánh giá"><i class="bi bi-clipboard2-check"></i></a>';
+                            var html = '<a class="btn btn-sm btn-outline-primary" href="/PhuongAn/Form?id=' + encodeURIComponent(row.Id) + '" title="Xem / sửa"><i class="bi bi-pencil"></i></a> ';
+                            html += '<a class="btn btn-sm btn-outline-success" href="/DanhGia/BatDauDanhGia?phuongAnId=' + encodeURIComponent(row.Id) + '" title="Đánh giá"><i class="bi bi-clipboard2-check"></i></a>';
                             return html;
                         }
                     }

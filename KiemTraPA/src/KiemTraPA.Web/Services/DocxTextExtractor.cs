@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using DocumentFormat.OpenXml.Packaging;
@@ -61,12 +62,68 @@ namespace KiemTraPA.Web.Services
         /// duoc luu ra dia (vi du nguoi dung vua chon file de "Nhap nhanh" luc tao ho so,
         /// PhuongAnId chua ton tai nen chua co duong dan vat ly trong PhuongAn_File).
         /// </summary>
+        /// <summary>E (phan bien 23/12): gioi han giai nen (chong "zip bomb") truoc khi OpenXml mo tep.</summary>
+        public const long TongGiaiNenToiDa = 50L * 1024 * 1024;
+        public const int SoMucZipToiDa = 2000;
+
+        /// <summary>
+        /// Duyet ZipArchive TRUOC khi mo bang OpenXml: &lt;= 2000 muc, tong kich thuoc giai nen &lt;= 50 MB
+        /// (kiem ca kich thuoc khai trong thu muc zip VA so byte giai nen THUC TE, dung som khi vuot).
+        /// Tra null neu dat, nguoc lai ly do (khong chua noi dung tep). Stream phai seek duoc; tra ve vi tri 0.
+        /// </summary>
+        public static string KiemZipAnToan(Stream stream)
+        {
+            if (stream == null || !stream.CanSeek) return "stream khong seek duoc";
+            long goc = stream.Position;
+            try
+            {
+                using (var zip = new ZipArchive(stream, ZipArchiveMode.Read, true))
+                {
+                    if (zip.Entries.Count > SoMucZipToiDa) return "qua " + SoMucZipToiDa + " muc zip";
+                    long khai = 0;
+                    foreach (var e in zip.Entries)
+                    {
+                        if (e.Length < 0) return "kich thuoc muc zip am";
+                        khai += e.Length;
+                        if (khai > TongGiaiNenToiDa) return "tong giai nen khai bao > 50MB";
+                    }
+                    long thucTe = 0;
+                    var buf = new byte[81920];
+                    foreach (var e in zip.Entries)
+                    {
+                        using (var es = e.Open())
+                        {
+                            int n;
+                            while ((n = es.Read(buf, 0, buf.Length)) > 0)
+                            {
+                                thucTe += n;
+                                if (thucTe > TongGiaiNenToiDa) return "tong giai nen thuc te > 50MB";
+                            }
+                        }
+                    }
+                }
+                return null;
+            }
+            catch (InvalidDataException) { return "zip hong"; }
+            finally
+            {
+                stream.Position = goc;
+            }
+        }
+
         public static string ExtractTextFromStream(Stream stream)
         {
             if (stream == null) return string.Empty;
 
             try
             {
+                string loiZip = KiemZipAnToan(stream);
+                if (loiZip != null)
+                {
+                    Cls_Log.LogWrite("DocxTextExtractor: tu choi tep .docx (" + loiZip + ").");
+                    return string.Empty;
+                }
+
                 var sb = new StringBuilder();
 
                 using (var doc = WordprocessingDocument.Open(stream, false))
@@ -100,7 +157,8 @@ namespace KiemTraPA.Web.Services
                 case Table table:
                     foreach (var row in table.Elements<TableRow>())
                     {
-                        string dongBang = string.Join(" | ", row.Elements<TableCell>().Select(c => c.InnerText.Trim()));
+                        // F: khong dung InnerText (lay ca chu an / chu da xoa trong track changes).
+                        string dongBang = string.Join(" | ", row.Elements<TableCell>().Select(TextCuaO));
                         sb.AppendLine(dongBang);
                     }
                     sb.AppendLine();
@@ -130,6 +188,32 @@ namespace KiemTraPA.Web.Services
         /// NGUYEN hanh vi cu (1 dong/doan) cho moi doan van BINH THUONG (khong co
         /// gi long nhau ben trong), chi thay doi cho truong hop textbox/Drawing noi.
         /// </summary>
+        /// <summary>Chu cua 1 o bang (doan van + bang long nhau), gop thanh 1 dong.</summary>
+        private static string TextCuaO(TableCell c)
+        {
+            var sbO = new StringBuilder();
+            foreach (var child in c.ChildElements) AppendElementText(child, sbO);
+            return string.Join(" ", sbO.ToString().Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0));
+        }
+
+        /// <summary>
+        /// F: run chu an: w:vanish (Hidden), mau trang FFFFFF, co chu &lt; 6pt (w:sz &lt; 12 nua-diem).
+        /// Gioi han: khong xet chu an do STYLE ke thua, nen trung mau nen, hay khung bi day ra ngoai trang.
+        /// </summary>
+        public static bool LaChuAn(Run r)
+        {
+            var rp = r?.RunProperties;
+            if (rp == null) return false;
+            var v = rp.GetFirstChild<Vanish>();
+            if (v != null && (v.Val == null || v.Val.Value)) return true;
+            var mau = rp.GetFirstChild<Color>();
+            if (mau?.Val?.Value != null && string.Equals(mau.Val.Value, "FFFFFF", StringComparison.OrdinalIgnoreCase)) return true;
+            var co = rp.GetFirstChild<FontSize>();
+            int nuaDiem;
+            if (co?.Val?.Value != null && int.TryParse(co.Val.Value, out nuaDiem) && nuaDiem < 12) return true;
+            return false;
+        }
+
         private static string GhepDongDoanVan(DocumentFormat.OpenXml.OpenXmlElement para)
         {
             var dongs = new List<string>();
@@ -147,6 +231,13 @@ namespace KiemTraPA.Web.Services
                 {
                     switch (child)
                     {
+                        // F: bo chu khong nhin thay / da xoa (de AI khong doc chu an lam bang chung).
+                        case DeletedRun _:
+                        case MoveFromRun _:
+                        case DeletedText _:
+                            break;
+                        case Run r when LaChuAn(r):
+                            break;
                         case Text t:
                             dongHienTai.Append(t.Text);
                             break;

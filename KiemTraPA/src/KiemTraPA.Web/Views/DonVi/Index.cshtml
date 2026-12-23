@@ -89,9 +89,9 @@
                     }
                 },
                 columns: [
-                    { data: 'Ma', defaultContent: '' },
-                    { data: 'Ten' },
-                    { data: 'CapDonVi', defaultContent: '' },
+                    { data: 'Ma', defaultContent: '', render: dtText },
+                    { data: 'Ten', render: dtText },
+                    { data: 'CapDonVi', defaultContent: '', render: dtText },
                     {
                         data: 'HieuLuc',
                         render: function (data) {
@@ -106,9 +106,9 @@
                         className: 'text-end',
                         render: function (data, type, row) {
                             var btnToggle = row.HieuLuc
-                                ? '<button class="btn btn-sm btn-outline-warning btn-toggle" data-id="' + row.Id + '" data-hieuluc="false" title="Khóa"><i class="bi bi-lock"></i></button>'
-                                : '<button class="btn btn-sm btn-outline-success btn-toggle" data-id="' + row.Id + '" data-hieuluc="true" title="Mở khóa"><i class="bi bi-unlock"></i></button>';
-                            return '<button class="btn btn-sm btn-outline-primary btn-sua" data-id="' + row.Id + '" title="Sửa"><i class="bi bi-pencil"></i></button> ' + btnToggle;
+                                ? '<button class="btn btn-sm btn-outline-warning btn-toggle" data-id="' + escapeHtml(row.Id) + '" data-hieuluc="false" title="Khóa"><i class="bi bi-lock"></i></button>'
+                                : '<button class="btn btn-sm btn-outline-success btn-toggle" data-id="' + escapeHtml(row.Id) + '" data-hieuluc="true" title="Mở khóa"><i class="bi bi-unlock"></i></button>';
+                            return '<button class="btn btn-sm btn-outline-primary btn-sua" data-id="' + escapeHtml(row.Id) + '" title="Sửa"><i class="bi bi-pencil"></i></button> ' + btnToggle;
                         }
                     }
                 ],

@@ -28,6 +28,26 @@ namespace KiemTraPA.Web.Services
         /// </summary>
         private const float DpiRender = 200f;
 
+        /// <summary>Toi da ~50 megapixel cho 1 trang (A4 o 200 DPI ~ 3,7 MP).</summary>
+        public const double DiemAnhToiDa = 50e6;
+        public const float DpiToiThieu = 50f;
+
+        /// <summary>
+        /// DPI dung cho 1 trang (kich thuoc tinh bang diem 1/72 inch): 200 neu anh &lt;= 50 MP, nho hon de vua
+        /// 50 MP; can &lt; 50 DPI (trang qua lon) hoac kich thuoc khong hop le -> InvalidOperationException.
+        /// </summary>
+        public static float DpiChoTrang(SizeF kichThuocDiem)
+        {
+            double w = kichThuocDiem.Width / 72.0, h = kichThuocDiem.Height / 72.0; // inch
+            if (!(w > 0) || !(h > 0) || double.IsInfinity(w) || double.IsInfinity(h))
+                throw new InvalidOperationException("Kích thước trang PDF không hợp lệ.");
+            double dpi = DpiRender;
+            if (w * dpi * h * dpi > DiemAnhToiDa) dpi = Math.Sqrt(DiemAnhToiDa / (w * h));
+            if (dpi < DpiToiThieu)
+                throw new InvalidOperationException("Trang PDF quá lớn để chuyển thành ảnh OCR an toàn.");
+            return (float)Math.Floor(dpi);
+        }
+
         /// <summary>
         /// Mo 1 file PDF de render NHIEU trang (dung 1 lan Load duy nhat cho ca file, tranh mo
         /// lai tu dau cho moi trang - file scan OT/TBA thuc te co the toi 30-40 trang, xem
@@ -58,7 +78,11 @@ namespace KiemTraPA.Web.Services
             /// encode base64 gui cho Ollama vision model - xem DeepSeekOcrClient.GoiOcrAsync).</summary>
             public byte[] RenderTrangRaPng(int chiSoTrang)
             {
-                using (Image image = _doc.Render(chiSoTrang, DpiRender, DpiRender, PdfRenderFlags.Annotations))
+                // E (phan bien 23/12): trang PDF co the khai kich thuoc khong lo (vd 200 x 200 inch) -> anh
+                // hang ty diem anh lam can bo nho. Gioi han <= DiemAnhToiDa: ha DPI cho vua; can ha duoi
+                // DpiToiThieu (chu se khong doc duoc) thi tu choi trang.
+                float dpi = DpiChoTrang(_doc.PageSizes[chiSoTrang]);
+                using (Image image = _doc.Render(chiSoTrang, dpi, dpi, PdfRenderFlags.Annotations))
                 using (var ms = new MemoryStream())
                 {
                     image.Save(ms, ImageFormat.Png);

@@ -125,6 +125,13 @@
     <div style="margin-top:10px">
         <b>@(daDuyet ? "Kết luận (đã duyệt):" : "Kết luận đề xuất:")</b>
         <span class="badge ket-luan @KetLuanDanhGia.CssBadge(Model.KetLuanHienThi)">@KetLuanDanhGia.TenHienThi(Model.KetLuanHienThi)</span>
+        @if (h.TrangThai == TrangThaiDanhGia.TraBoSung)
+        {
+            <div class="alert alert-warning" style="margin-top:6px">
+                Lần đánh giá này đã <b>trả hồ sơ yêu cầu bổ sung</b>
+                @if (!string.IsNullOrEmpty(h.GhiChuDuyet)) { <text>— nội dung cần bổ sung: </text><span style="white-space:pre-line">@h.GhiChuDuyet</span> }
+            </div>
+        }
         @if (daDuyet)
         {
             <div style="margin-top:6px">Người duyệt: <b>@h.TenNguoiDuyet</b> — @h.NgayDuyet</div>
@@ -157,6 +164,12 @@
         {
             @Html.AntiForgeryToken()
             <input type="hidden" name="DanhGiaId" value="@h.Id" />
+            @* T5: moc phien ban du lieu luc mo trang - server tu choi duyet neu thieu/lech. *@
+            <input type="hidden" name="LastModifiedAt" value="@(h.LastModifiedAt.HasValue ? h.LastModifiedAt.Value.ToString("o") : "")" />
+            @if (h.NguoiDanhGiaId == Convert.ToString(KiemTraPA.Web.Helpers.ClaimsHelper.UserId))
+            {
+                <div class="alert alert-warning">Bạn là người lập đánh giá này: hệ thống không cho tự duyệt kết luận của chính mình.</div>
+            }
             <div class="form-group">
                 <label>Kết luận</label>
                 <select name="KetLuan" class="form-control" style="max-width:300px">

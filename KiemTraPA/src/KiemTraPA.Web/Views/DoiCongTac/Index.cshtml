@@ -163,14 +163,12 @@
 
         function dongNhanSu(ns) {
             ns = ns || {};
-            return $(
-                '<tr>' +
-                '  <td><input type="text" class="form-control form-control-sm ns-hoten" value="' + (ns.HoTen ? $('<div>').text(ns.HoTen).html() : '') + '" /></td>' +
-                '  <td><input type="text" class="form-control form-control-sm ns-chucvu" value="' + (ns.ChucVu ? $('<div>').text(ns.ChucVu).html() : '') + '" /></td>' +
-                '  <td><input type="text" class="form-control form-control-sm ns-soccd" value="' + (ns.SoCCCD ? $('<div>').text(ns.SoCCCD).html() : '') + '" /></td>' +
-                '  <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger btn-xoa-nhansu"><i class="bi bi-trash"></i></button></td>' +
-                '</tr>'
-            );
+            var $tr = $('<tr>');
+            [['ns-hoten', 'HoTen'], ['ns-chucvu', 'ChucVu'], ['ns-soccd', 'SoCCCD']].forEach(function (c) {
+                $tr.append($('<td>').append($('<input>', { type: 'text', 'class': 'form-control form-control-sm ' + c[0] }).val(ns[c[1]] ? ns[c[1]] : '')));
+            });
+            $tr.append('<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger btn-xoa-nhansu"><i class="bi bi-trash"></i></button></td>');
+            return $tr;
         }
 
         function layNhanSuJson() {
@@ -211,12 +209,12 @@
                     }
                 },
                 columns: [
-                    { data: 'Ten' },
-                    { data: 'TenDonVi', defaultContent: '' },
-                    { data: 'TruongDoi', defaultContent: '' },
-                    { data: 'SoNguoi', defaultContent: '' },
-                    { data: 'LoaiDoiHienThi' },
-                    { data: 'DienThoai', defaultContent: '' },
+                    { data: 'Ten' , render: dtText },
+                    { data: 'TenDonVi', defaultContent: '' , render: dtText },
+                    { data: 'TruongDoi', defaultContent: '' , render: dtText },
+                    { data: 'SoNguoi', defaultContent: '' , render: dtText },
+                    { data: 'LoaiDoiHienThi' , render: dtText },
+                    { data: 'DienThoai', defaultContent: '' , render: dtText },
                     {
                         data: 'HieuLuc',
                         render: function (data) {
@@ -231,9 +229,9 @@
                         className: 'text-end',
                         render: function (data, type, row) {
                             var btnToggle = row.HieuLuc
-                                ? '<button class="btn btn-sm btn-outline-warning btn-toggle" data-id="' + row.Id + '" data-hieuluc="false" title="Khóa"><i class="bi bi-lock"></i></button>'
-                                : '<button class="btn btn-sm btn-outline-success btn-toggle" data-id="' + row.Id + '" data-hieuluc="true" title="Mở khóa"><i class="bi bi-unlock"></i></button>';
-                            return '<button class="btn btn-sm btn-outline-primary btn-sua" data-id="' + row.Id + '" title="Sửa"><i class="bi bi-pencil"></i></button> ' + btnToggle;
+                                ? '<button class="btn btn-sm btn-outline-warning btn-toggle" data-id="' + escapeHtml(row.Id) + '" data-hieuluc="false" title="Khóa"><i class="bi bi-lock"></i></button>'
+                                : '<button class="btn btn-sm btn-outline-success btn-toggle" data-id="' + escapeHtml(row.Id) + '" data-hieuluc="true" title="Mở khóa"><i class="bi bi-unlock"></i></button>';
+                            return '<button class="btn btn-sm btn-outline-primary btn-sua" data-id="' + escapeHtml(row.Id) + '" title="Sửa"><i class="bi bi-pencil"></i></button> ' + btnToggle;
                         }
                     }
                 ],

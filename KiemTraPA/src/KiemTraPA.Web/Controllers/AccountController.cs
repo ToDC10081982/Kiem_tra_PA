@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
 using System.Web;
 using System.Web.Mvc;
 using System.Web.Security;
@@ -15,6 +18,84 @@ namespace KiemTraPA.Web.Controllers
     public class AccountController : Controller
     {
         private readonly Cls_sqlTaiKhoan _sqlTaiKhoan = new Cls_sqlTaiKhoan();
+
+        // T4: khoa tam sau 5 lan dang nhap sai lien tiep, trong 10 phut. Luu trong BO NHO
+        // (mat khi khoi dong lai ung dung, khong dung chung giua nhieu may chu web) - du cho
+        // 1 may chu IIS dang dung; neu sau nay chay nhieu may chu can chuyen sang CSDL.
+        // Khoa theo TEN DANG NHAP (chuan hoa chu thuong) - ke tan cong co the co tinh khoa
+        // tai khoan nguoi khac 10 phut (chap nhan, ghi ro rui ro trong bao cao).
+        private const int SoLanSaiToiDa = 5;
+        private static readonly TimeSpan ThoiGianKhoaTam = TimeSpan.FromMinutes(10);
+        private static readonly ConcurrentDictionary<string, DemDangNhapSai> _demSai =
+            new ConcurrentDictionary<string, DemDangNhapSai>(StringComparer.Ordinal);
+
+        private sealed class DemDangNhapSai
+        {
+            public int SoLan;
+            public DateTime LanSaiCuoi;
+            public DateTime? KhoaDen;
+        }
+
+        private static string KhoaDem(string tenDangNhap) => (tenDangNhap ?? "").Trim().ToLowerInvariant();
+
+        private static bool DangBiKhoaTam(string khoa, out int soPhutConLai)
+        {
+            soPhutConLai = 0;
+            DemDangNhapSai d;
+            if (!_demSai.TryGetValue(khoa, out d)) return false;
+            lock (d)
+            {
+                if (d.KhoaDen.HasValue && d.KhoaDen.Value > DateTime.UtcNow)
+                {
+                    soPhutConLai = (int)Math.Ceiling((d.KhoaDen.Value - DateTime.UtcNow).TotalMinutes);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static void GhiNhanSai(string khoa)
+        {
+            var d = _demSai.GetOrAdd(khoa, _ => new DemDangNhapSai());
+            lock (d)
+            {
+                var now = DateTime.UtcNow;
+                // Het thoi gian khoa / lau khong sai nua -> dem lai tu dau.
+                if ((d.KhoaDen.HasValue && d.KhoaDen.Value <= now) || now - d.LanSaiCuoi > ThoiGianKhoaTam)
+                {
+                    d.SoLan = 0;
+                    d.KhoaDen = null;
+                }
+                d.SoLan++;
+                d.LanSaiCuoi = now;
+                if (d.SoLan >= SoLanSaiToiDa) d.KhoaDen = now.Add(ThoiGianKhoaTam);
+            }
+            // Don dep don gian de tu dien khong phinh vo han.
+            if (_demSai.Count > 5000)
+            {
+                foreach (var kv in _demSai)
+                {
+                    if (DateTime.UtcNow - kv.Value.LanSaiCuoi > ThoiGianKhoaTam) { DemDangNhapSai bo; _demSai.TryRemove(kv.Key, out bo); }
+                }
+            }
+        }
+
+        /// <summary>
+        /// T4: mo ta an toan ten dang nhap da go sai de ghi nhat ky. Nguoi dung hay go nham mat
+        /// khau vao o ten dang nhap -> KHONG ghi nguyen van khi ten do khong ton tai trong CSDL;
+        /// chi ghi do dai + 12 ky tu dau cua SHA-256 (du de doi chieu cac lan thu lap lai).
+        /// </summary>
+        private static string MoTaTenDangNhapAnToan(string tenDangNhap, bool tonTai)
+        {
+            string t = (tenDangNhap ?? "").Trim();
+            if (tonTai) return "Ten dang nhap: " + t;
+            using (var sha = SHA256.Create())
+            {
+                var bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(t));
+                var hex = BitConverter.ToString(bytes).Replace("-", "").Substring(0, 12).ToLowerInvariant();
+                return "Ten dang nhap khong ton tai (khong ghi nguyen van): do dai=" + t.Length + ", sha256=" + hex + "...";
+            }
+        }
 
         // GET: /Account/Login
         [AllowAnonymous]
@@ -42,14 +123,27 @@ namespace KiemTraPA.Web.Controllers
 
             try
             {
+                string khoaDem = KhoaDem(model.TenDangNhap);
+                int soPhut;
+                if (DangBiKhoaTam(khoaDem, out soPhut))
+                {
+                    ModelState.AddModelError("", "Đăng nhập sai quá " + SoLanSaiToiDa + " lần. Tài khoản tạm khóa, vui lòng thử lại sau khoảng " + soPhut + " phút.");
+                    return View(model);
+                }
+
                 TaiKhoanEntity taiKhoan = _sqlTaiKhoan.GetByTenDangNhap(model.TenDangNhap?.Trim());
 
                 if (taiKhoan == null || !ClaimsHelper.VerifyPassword(model.MatKhau, taiKhoan.MatKhauSalt, taiKhoan.MatKhauHash))
                 {
-                    Cls_Log.WriteAudit(null, "DangNhapThatBai", "TaiKhoan", null, "Ten dang nhap: " + model.TenDangNhap);
+                    GhiNhanSai(khoaDem);
+                    Cls_Log.WriteAudit(taiKhoan?.Id, "DangNhapThatBai", "TaiKhoan", taiKhoan?.Id,
+                        MoTaTenDangNhapAnToan(model.TenDangNhap, taiKhoan != null));
                     ModelState.AddModelError("", "Tên đăng nhập hoặc mật khẩu không đúng.");
                     return View(model);
                 }
+
+                DemDangNhapSai boDem;
+                _demSai.TryRemove(khoaDem, out boDem);
 
                 if (!taiKhoan.HieuLuc)
                 {
@@ -60,6 +154,11 @@ namespace KiemTraPA.Web.Controllers
                 DangNhapThanhCong(taiKhoan, model.GhiNho);
 
                 Cls_Log.WriteAudit(taiKhoan.Id, "DangNhap", "TaiKhoan", taiKhoan.Id, "Dang nhap thanh cong: " + taiKhoan.TenDangNhap);
+
+                // C2: tai khoan bi bat buoc doi mat khau (admin lan dau / vua bi dat lai) -> sang
+                // man doi mat khau truoc (BatBuocDoiMatKhauFilter cung chan moi trang khac).
+                if (taiKhoan.PhaiDoiMatKhau)
+                    return RedirectToAction("DoiMatKhau");
 
                 if (Url.IsLocalUrl(model.ReturnUrl) && !string.IsNullOrEmpty(model.ReturnUrl))
                 {
@@ -91,6 +190,76 @@ namespace KiemTraPA.Web.Controllers
             return RedirectToAction("Login");
         }
 
+        // GET: /Account/DoiMatKhau
+        [Authorize]
+        [HttpGet]
+        public ActionResult DoiMatKhau()
+        {
+            return View(new DoiMatKhauViewModel { BatBuoc = ClaimsHelper.PhaiDoiMatKhau });
+        }
+
+        // POST: /Account/DoiMatKhau - nguoi dung tu doi mat khau cua chinh minh (C2).
+        [Authorize]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public ActionResult DoiMatKhau(DoiMatKhauViewModel model)
+        {
+            model = model ?? new DoiMatKhauViewModel();
+            model.BatBuoc = ClaimsHelper.PhaiDoiMatKhau;
+            if (!ModelState.IsValid) return View(model);
+
+            try
+            {
+                var taiKhoan = _sqlTaiKhoan.GetByTenDangNhap(User.Identity.Name);
+                if (taiKhoan == null || !taiKhoan.HieuLuc || taiKhoan.Id != ClaimsHelper.UserId)
+                {
+                    ModelState.AddModelError("", "Không xác định được tài khoản đang đăng nhập. Vui lòng đăng nhập lại.");
+                    return View(model);
+                }
+
+                string khoaDem = KhoaDem(taiKhoan.TenDangNhap);
+                int soPhut;
+                if (DangBiKhoaTam(khoaDem, out soPhut))
+                {
+                    ModelState.AddModelError("", "Nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau khoảng " + soPhut + " phút.");
+                    return View(model);
+                }
+
+                if (!ClaimsHelper.VerifyPassword(model.MatKhauCu, taiKhoan.MatKhauSalt, taiKhoan.MatKhauHash))
+                {
+                    GhiNhanSai(khoaDem);
+                    Cls_Log.WriteAudit(taiKhoan.Id, "DoiMatKhauThatBai", "TaiKhoan", taiKhoan.Id, "Sai mat khau hien tai");
+                    ModelState.AddModelError("MatKhauCu", "Mật khẩu hiện tại không đúng.");
+                    return View(model);
+                }
+
+                if (string.Equals(model.MatKhauCu, model.MatKhauMoi, StringComparison.Ordinal))
+                {
+                    ModelState.AddModelError("MatKhauMoi", "Mật khẩu mới phải khác mật khẩu hiện tại.");
+                    return View(model);
+                }
+
+                string salt = ClaimsHelper.GenerateSalt();
+                string hash = ClaimsHelper.Hash(model.MatKhauMoi, salt);
+                _sqlTaiKhoan.UpdatePassword(taiKhoan.Id, hash, salt);
+                _sqlTaiKhoan.SetPhaiDoiMatKhau(taiKhoan.Id, false);
+                MvcApplication.XoaCacheTrangThaiTaiKhoan(taiKhoan.TenDangNhap);
+                // #12: tang phien ban cache -> phien cu (cookie da cap truoc khi doi) phai doc lai CSDL ngay.
+                MvcApplication.XoaToanBoCacheTrangThai();
+                Cls_ConnData.XoaTepMatKhauAdminLanDau();
+
+                Cls_Log.WriteAudit(taiKhoan.Id, "DoiMatKhau", "TaiKhoan", taiKhoan.Id, null);
+                TempData["ThongBao"] = "Đổi mật khẩu thành công.";
+                return RedirectToAction("Index", "Dashboard");
+            }
+            catch (Exception ex)
+            {
+                Cls_Log.LogWrite("AccountController.DoiMatKhau loi: " + ex.ToString());
+                ModelState.AddModelError("", "Có lỗi xảy ra khi đổi mật khẩu. Vui lòng thử lại sau.");
+                return View(model);
+            }
+        }
+
         /// <summary>
         /// Tao FormsAuthenticationTicket chua UserId/DonViId/VaiTro/HoTen (xem
         /// ClaimsHelper.BuildUserData) va set cookie xac thuc.
@@ -113,6 +282,7 @@ namespace KiemTraPA.Web.Controllers
             var authCookie = new HttpCookie(FormsAuthentication.FormsCookieName, encryptedTicket)
             {
                 HttpOnly = true,
+                // T4: cookie Secure theo <forms requireSSL> trong Web.config (bat khi chay HTTPS).
                 Secure = FormsAuthentication.RequireSSL,
                 Path = FormsAuthentication.FormsCookiePath
             };

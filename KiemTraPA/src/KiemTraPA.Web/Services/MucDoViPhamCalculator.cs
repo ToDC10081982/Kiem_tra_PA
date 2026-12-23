@@ -26,9 +26,9 @@ namespace KiemTraPA.Web.Services
     //      KHÔNG tự nâng bậc (không suy đoán xấu nhất một cách im lặng khi thiếu dữ liệu —
     //      yêu cầu CLAUDE.md), nhưng ghi cảnh báo vào KetQuaTinhToan.LyDoModifierHoSo để
     //      người đánh giá biết cần bổ sung (xem CanhBaoCoGiamSatChuaKhaiBao).
-    //  A3. Điều kiện (a) "cấp độ 3 trở lên": CapDoHTTT parse được thành số (vd "3",
-    //      "Cấp độ 3", "CD4") và >= 3. Không parse được thì bỏ qua phần cấp độ
-    //      (vẫn xét LoaiHeThong). Chuỗi có "ANQG" (HTTT quan trọng về ANQG) được coi
+    //  A3. Điều kiện (a) "cấp độ 3 trở lên": CapDoHTTT parse được thành số (vd "3", "3.0",
+    //      "Cấp độ 3", "Cấp độ III", "CD4") và >= 3. Không parse được thì bỏ qua phần cấp độ
+    //      (vẫn xét LoaiHeThong) NHƯNG có cảnh báo trong LyDoModifierHoSo (CanhBaoCapDo). Chuỗi có "ANQG" (HTTT quan trọng về ANQG) được coi
     //      là thỏa (a) theo đúng câu chữ CLAUDE.md mục 7.
     //  A4. Điều kiện (b) "vi phạm lặp lại": caller truyền vào tập TieuChiId đã bị
     //      KhongDat ở các DanhGia TRƯỚC ĐÓ (NgayDanhGia sớm hơn) của PhuongAn KHÁC
@@ -249,16 +249,70 @@ namespace KiemTraPA.Web.Services
             }
         }
 
-        /// <summary>Parse cấp độ HTTT; null nếu không parse được (A3).</summary>
+        /// <summary>
+        /// Parse cấp độ HTTT; null nếu không parse được (A3).
+        /// Lỗi nghiệp vụ (2), rà soát 2026-12-23: dữ liệu thật (TCVN 11930) ghi dạng thập phân
+        /// "3.0"/"4.0" và chữ số La Mã ("Cấp độ III") — trước đây "3.0" KHÔNG parse được nên bỏ
+        /// qua modifier (a) một cách im lặng. Nay nhận:
+        ///   "3", "3.0", "3,0", "Cấp 3", "Cấp độ 3", "cap do 3", "CD3", "CĐ 3", "Cấp độ III", "III" (I–V),
+        ///   có/không dấu, hoa/thường. Phần thập phân khác 0 (vd "3.5") → null (không có trong thang).
+        /// Không parse được → null; Tinh() thêm cảnh báo vào LyDoModifierHoSo (xem CanhBaoCapDo).
+        /// </summary>
         public static int? ParseCapDo(string capDo)
         {
             if (string.IsNullOrWhiteSpace(capDo)) return null;
-            int n;
-            if (int.TryParse(capDo.Trim(), out n)) return n;
-            // Cho phép dạng "Cấp độ 3", "Cap do 3", "CD3", "cấp 4"
-            var m = Regex.Match(capDo.Trim(), @"^(c[aấ]p\s*(đ|d)[oộ]|c[aấ]p|cd)?\s*(\d+)$", RegexOptions.IgnoreCase);
-            if (m.Success && int.TryParse(m.Groups[3].Value, out n)) return n;
+            string t = BoDau(capDo.Trim()).ToLowerInvariant();
+            t = Regex.Replace(t, @"\s+", " ").Trim();
+            // Bỏ tiền tố "cap do" / "cap" / "cd" / "level" (đã bỏ dấu: "cấp độ"→"cap do", "CĐ"→"cd").
+            t = Regex.Replace(t, @"^(cap\s*do|cap|cd|level)\s*[:\-]?\s*", "");
+            t = t.TrimEnd('.', ' ');
+
+            var mSo = Regex.Match(t, @"^(\d+)(?:[.,](\d+))?$");
+            if (mSo.Success)
+            {
+                int n;
+                if (!int.TryParse(mSo.Groups[1].Value, out n)) return null;
+                if (mSo.Groups[2].Success && mSo.Groups[2].Value.Trim('0').Length > 0) return null; // "3.5"
+                if (n < 1 || n > 5) return null; // thang cấp độ HTTT chỉ 1–5 (NĐ 85/2016)
+                return n;
+            }
+
+            switch (t)
+            {
+                case "i": return 1;
+                case "ii": return 2;
+                case "iii": return 3;
+                case "iv": return 4;
+                case "v": return 5;
+            }
             return null;
+        }
+
+        /// <summary>
+        /// Cảnh báo (lỗi nghiệp vụ (2)) khi hồ sơ có ghi CapDoHTTT nhưng hệ thống không hiểu được
+        /// (không phải số 1–5, La Mã I–V, hay "ANQG") — khi đó modifier (a) theo cấp độ KHÔNG được
+        /// xét, người đánh giá phải tự kiểm tra. Trả null nếu không cần cảnh báo.
+        /// </summary>
+        public static string CanhBaoCapDo(BoiCanhModifier bc)
+        {
+            var capDo = (bc?.CapDoHTTT ?? "").Trim();
+            if (capDo.Length == 0) return null;
+            if (capDo.IndexOf("ANQG", StringComparison.OrdinalIgnoreCase) >= 0) return null;
+            if (ParseCapDo(capDo).HasValue) return null;
+            return "Không đọc được cấp độ HTTT \"" + capDo + "\" (cần dạng 1–5, 3.0, \"Cấp độ III\" hoặc ANQG) — hệ thống KHÔNG xét nâng bậc theo cấp độ, người đánh giá cần tự kiểm tra.";
+        }
+
+        /// <summary>Bỏ dấu tiếng Việt (đ→d) để so khớp tiền tố cấp độ.</summary>
+        private static string BoDau(string s)
+        {
+            var chuan = s.Replace('đ', 'd').Replace('Đ', 'D').Normalize(System.Text.NormalizationForm.FormD);
+            var sb = new System.Text.StringBuilder(chuan.Length);
+            foreach (var ch in chuan)
+            {
+                if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.NonSpacingMark)
+                    sb.Append(ch);
+            }
+            return sb.ToString().Normalize(System.Text.NormalizationForm.FormC);
         }
 
         /// <summary>Điều kiện (a): OT/IT_OT hoặc cấp độ >= 3 hoặc HTTT quan trọng về ANQG.</summary>
@@ -336,6 +390,8 @@ namespace KiemTraPA.Web.Services
             if (thoaC) kq.LyDoModifierHoSo.Add(lyDoC);
             var canhBaoGiamSat = CanhBaoCoGiamSatChuaKhaiBao(boiCanh);
             if (!string.IsNullOrEmpty(canhBaoGiamSat)) kq.LyDoModifierHoSo.Add(canhBaoGiamSat);
+            var canhBaoCapDo = CanhBaoCapDo(boiCanh);
+            if (!string.IsNullOrEmpty(canhBaoCapDo)) kq.LyDoModifierHoSo.Add(canhBaoCapDo);
 
             foreach (var ct in chiTiet ?? Enumerable.Empty<ChiTietDanhGiaInput>())
             {

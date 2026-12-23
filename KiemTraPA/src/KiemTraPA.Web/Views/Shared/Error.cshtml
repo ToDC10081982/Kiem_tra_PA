@@ -1,0 +1,31 @@
+@model System.Web.Mvc.HandleErrorInfo
+@{
+    // Trang loi chung (HandleErrorAttribute + customErrors mode="On"). KHONG dung _Layout
+    // (layout goi ClaimsHelper/CSDL - neu loi do chinh CSDL gay ra se loi tiep) va KHONG hien
+    // thi Exception/stack trace cho nguoi dung: chi tiet loi da duoc ghi log phia server
+    // (Global.asax Application_Error / Cls_Log).
+    Layout = null;
+    Response.TrySkipIisCustomErrors = true;
+}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Có lỗi xảy ra - KiemTraPA</title>
+    <style>
+        body { font-family: Segoe UI, Arial, sans-serif; background: #f4f6f9; color: #333; margin: 0; }
+        .hop { max-width: 560px; margin: 80px auto; background: #fff; border: 1px solid #dde3ec; border-radius: 8px; padding: 28px 32px; }
+        h1 { font-size: 20px; margin-top: 0; color: #b02a37; }
+        a { color: #0d6efd; }
+    </style>
+</head>
+<body>
+    <div class="hop">
+        <h1>Có lỗi xảy ra khi xử lý yêu cầu</h1>
+        <p>Hệ thống đã ghi nhận lỗi để quản trị viên kiểm tra. Vui lòng thử lại sau hoặc liên hệ quản trị nếu lỗi lặp lại.</p>
+        <p>Thời điểm: @DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss")</p>
+        <p><a href="@Url.Content("~/")">Về trang chủ</a></p>
+    </div>
+</body>
+</html>

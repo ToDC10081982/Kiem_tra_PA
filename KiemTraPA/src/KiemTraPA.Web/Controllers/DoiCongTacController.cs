@@ -38,6 +38,9 @@ namespace KiemTraPA.Web.Controllers
                 // nguoi dung khong phai Admin LUON bi ep xem doi cong tac cua don vi minh.
                 bool isAdmin = ClaimsHelper.CoVaiTro("Admin");
                 long? dvId = isAdmin ? ParseNullableLong(donViId) : ClaimsHelper.DonViId;
+                // T2: khong phai Admin + chua gan don vi -> rong (NULL o SP = tat ca don vi).
+                if (ClaimsHelper.KhongCoPhamViDonVi)
+                    return Json(new { success = true, data = new object[0], message = "Tài khoản chưa được gán đơn vị." }, JsonRequestBehavior.AllowGet);
                 string loai = string.IsNullOrWhiteSpace(loaiDoi) ? null : loaiDoi.Trim();
                 string tk = string.IsNullOrWhiteSpace(tuKhoa) ? null : tuKhoa.Trim();
 
@@ -130,6 +133,10 @@ namespace KiemTraPA.Web.Controllers
                 // du lieu"): nguoi dung khong phai Admin LUON bi ep gan doi cong tac vao don
                 // vi cua chinh minh.
                 long? donViId = isAdmin ? model.GetDonViIdAsLong() : ClaimsHelper.DonViId;
+                // T2/T3: nguoi khong phai Admin ma chua gan don vi khong duoc tao/sua doi (truoc day
+                // tao ra doi "mo coi" DonViId NULL ma moi don vi deu thay).
+                if (!isAdmin && !donViId.HasValue)
+                    return Json(new { success = false, message = "Tài khoản của bạn chưa được gán đơn vị, không thể lưu đội công tác." });
                 long doiId;
 
                 if (!id.HasValue)

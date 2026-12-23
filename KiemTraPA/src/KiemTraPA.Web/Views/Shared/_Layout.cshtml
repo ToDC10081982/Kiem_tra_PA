@@ -68,6 +68,9 @@
                             <div class="kt-user-name">@ClaimsHelper.HoTen</div>
                             <div class="kt-user-role">@ClaimsHelper.VaiTro</div>
                         </div>
+                        <a href="@Url.Action("DoiMatKhau", "Account")" class="btn btn-sm btn-outline-secondary me-1" title="Đổi mật khẩu">
+                            <i class="bi bi-key"></i> Đổi mật khẩu
+                        </a>
                         <form action="@Url.Action("Logout", "Account")" method="post" class="d-inline">
                             @Html.AntiForgeryToken()
                             <button type="submit" class="btn btn-sm btn-outline-danger" title="Đăng xuất">

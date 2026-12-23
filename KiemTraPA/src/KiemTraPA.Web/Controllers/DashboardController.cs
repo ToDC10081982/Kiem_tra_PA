@@ -45,6 +45,18 @@ namespace KiemTraPA.Web.Controllers
                 }
             };
 
+            // T2 (ra soat 2026-12-23): tai khoan khong phai Admin ma chua gan don vi -> donVi = NULL,
+            // ma NULL o cac SP Dashboard nghia la "tat ca don vi" -> truoc day lo so lieu toan he
+            // thong. Nay tra man hinh rong kem thong bao.
+            if (ClaimsHelper.KhongCoPhamViDonVi)
+            {
+                ViewBag.LoiTaiDuLieu = "Tài khoản của bạn chưa được gán đơn vị nên không xem được số liệu. Vui lòng liên hệ quản trị.";
+                model.Kpi = new DashboardKpiModel();
+                model.DanhSachSapDenHan = new List<HoSoSapDenHanModel>();
+                model.DonViOptions = new List<SelectListItem>();
+                return View(model);
+            }
+
             try
             {
                 model.Kpi = MapKpi(Cls_sqlDashboard.GetKPI(tu, den, donVi));
@@ -74,6 +86,15 @@ namespace KiemTraPA.Web.Controllers
             ResolveDateRange(tuNgay, denNgay, out tu, out den);
             bool isAdmin = ClaimsHelper.CoVaiTro("Admin");
             long? donVi = isAdmin ? ParseNullableLong(donViId) : ClaimsHelper.DonViId;
+
+            if (ClaimsHelper.KhongCoPhamViDonVi)
+            {
+                return Json(new
+                {
+                    success = false,
+                    message = "Tài khoản của bạn chưa được gán đơn vị nên không xem được số liệu. Vui lòng liên hệ quản trị."
+                }, JsonRequestBehavior.AllowGet);
+            }
 
             try
             {

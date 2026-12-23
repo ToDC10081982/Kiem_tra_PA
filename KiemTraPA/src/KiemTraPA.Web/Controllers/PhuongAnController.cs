@@ -29,6 +29,35 @@ namespace KiemTraPA.Web.Controllers
         private readonly Cls_sqlPhuongAn _sql = new Cls_sqlPhuongAn();
         private readonly Cls_sqlDoiCongTac _sqlDoi = new Cls_sqlDoiCongTac();
 
+        // Loi nghiep vu (5): gioi han TOI DA 2 tac vu OCR/AI chay dong thoi tren ca ung dung (may
+        // chu GPU 10.6.0.42 dung chung; moi lan goi AI co the mat toi 12 phut, OCR 10 trang/lan).
+        // Cho toi da 30 giay de lay luot, het thoi gian -> bao ban, KHONG xep hang vo han.
+        // E (phan bien 23/12): DUNG CHUNG 1 semaphore voi kiem tra so bo (Services\SoBoKiemTraService.cs,
+        // GioiHanAiNoiBo) -> toan ung dung toi da 2 tac vu OCR/AI dong thoi.
+        private static System.Threading.SemaphoreSlim GioiHanOcrAi => KiemTraPA.Web.Services.GioiHanAiNoiBo.Slot;
+        private static readonly TimeSpan ThoiGianChoLuotOcrAi = TimeSpan.FromSeconds(30);
+        private const string ThongBaoHeThongBan = "Máy chủ OCR/AI nội bộ đang bận (đã có 2 yêu cầu OCR/AI hoặc kiểm tra sơ bộ đang xử lý). Vui lòng thử lại sau ít phút.";
+
+        private sealed class HeThongBanException : Exception
+        {
+            public HeThongBanException() : base(ThongBaoHeThongBan) { }
+        }
+
+        /// <summary>Chay 1 tac vu OCR/AI trong gioi han GioiHanOcrAi; het luot -> HeThongBanException.</summary>
+        private static async System.Threading.Tasks.Task<T> ChayCoGioiHanAsync<T>(Func<System.Threading.Tasks.Task<T>> viec)
+        {
+            if (!await GioiHanOcrAi.WaitAsync(ThoiGianChoLuotOcrAi))
+                throw new HeThongBanException();
+            try
+            {
+                return await viec();
+            }
+            finally
+            {
+                GioiHanOcrAi.Release();
+            }
+        }
+
         // ================================================================ Index (muc 5.1)
 
         // GET: /PhuongAn
@@ -240,6 +269,32 @@ namespace KiemTraPA.Web.Controllers
                 // ghi du lieu"): nguoi dung khong phai Admin LUON bi ep gan ho so vao don
                 // vi cua chinh minh, bo qua gia tri DonViId tren form du bi sua tay.
                 long? donViId = isAdmin ? model.GetDonViIdAsLong() : ClaimsHelper.DonViId;
+
+                // T2/T3 (ra soat 2026-12-23): nguoi khong phai Admin ma chua gan don vi khong duoc
+                // luu ho so (truoc day roi vao nhanh fallback ben duoi, lay don vi cua doi -> ghi
+                // duoc ho so vao bat ky don vi nao). Doi cong tac phai THUOC don vi cua ho so.
+                if (!isAdmin && !donViId.HasValue)
+                {
+                    TempData["Loi"] = "Tài khoản của bạn chưa được gán đơn vị, không thể lưu hồ sơ. Vui lòng liên hệ quản trị.";
+                    return RedirectToAction("Form", new { id = redirectId });
+                }
+                var doiDaChon = _sqlDoi.GetById(doiCongTacId);
+                if (doiDaChon == null)
+                {
+                    TempData["Loi"] = "Không tìm thấy đội công tác đã chọn.";
+                    return RedirectToAction("Form", new { id = redirectId });
+                }
+                if (!isAdmin && doiDaChon.DonViId != donViId)
+                {
+                    TempData["Loi"] = "Đội công tác đã chọn không thuộc đơn vị của bạn.";
+                    return RedirectToAction("Form", new { id = redirectId });
+                }
+                if (isAdmin && donViId.HasValue && doiDaChon.DonViId.HasValue && doiDaChon.DonViId.Value != donViId.Value)
+                {
+                    TempData["Loi"] = "Đội công tác đã chọn thuộc đơn vị khác với đơn vị của hồ sơ.";
+                    return RedirectToAction("Form", new { id = redirectId });
+                }
+
                 // Admin bo trong "Don vi" tren form (de sot, khong co gi bat buoc chon) ->
                 // ho so bi luu voi DonViId = NULL, ma ClaimsHelper.CoQuyenDonVi coi NULL la
                 // "khong gan don vi nao" va cho PHEP MOI nguoi dung da dang nhap xem/sua (xem
@@ -248,8 +303,7 @@ namespace KiemTraPA.Web.Controllers
                 // de ho so roi vao trang thai "khong thuoc don vi nao" chi vi Admin quen chon.
                 if (!donViId.HasValue)
                 {
-                    var doiChoDonVi = _sqlDoi.GetById(doiCongTacId);
-                    if (doiChoDonVi != null) donViId = doiChoDonVi.DonViId;
+                    donViId = doiDaChon.DonViId;
                 }
                 long paId;
                 string maHoSo;
@@ -532,7 +586,11 @@ namespace KiemTraPA.Web.Controllers
                     KetQuaOcrFile ketQuaOcr;
                     try
                     {
-                        ketQuaOcr = await PdfScanOcrService.OcrFileAsync(full);
+                        ketQuaOcr = await ChayCoGioiHanAsync(() => PdfScanOcrService.OcrFileAsync(full));
+                    }
+                    catch (HeThongBanException)
+                    {
+                        return Json(new { success = false, message = ThongBaoHeThongBan }, JsonRequestBehavior.AllowGet);
                     }
                     catch (Exception exOcr)
                     {
@@ -607,7 +665,11 @@ namespace KiemTraPA.Web.Controllers
                     KetQuaOcrFile ketQuaOcrDuPhong = null;
                     try
                     {
-                        ketQuaOcrDuPhong = await PdfScanOcrService.OcrFileAsync(full);
+                        ketQuaOcrDuPhong = await ChayCoGioiHanAsync(() => PdfScanOcrService.OcrFileAsync(full));
+                    }
+                    catch (HeThongBanException)
+                    {
+                        return Json(new { success = false, message = ThongBaoHeThongBan }, JsonRequestBehavior.AllowGet);
                     }
                     catch (Exception exOcrDuPhong)
                     {
@@ -655,8 +717,11 @@ namespace KiemTraPA.Web.Controllers
         // (Don vi thi cong) de dien san. Chi goi y - nguoi dung PHAI tu kiem tra lai va tu
         // nhap het cac truong con lai (gio bat dau/ket thuc, cac buoc ke hoach, thong tin
         // ANM) - xem ly do trong comment cua Services\PhuongAnGoiYExtractor.cs.
+        // Loi nghiep vu (5): truoc day chi co [Authorize] o muc class (moi vai tro, ke ca
+        // LanhDaoDuyet, deu goi duoc OCR) - nay rang buoc giong PhanTichAiGoiY (RoleQuanLy).
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Roles = RoleQuanLy)]
         public async System.Threading.Tasks.Task<JsonResult> TrichXuatGoiY(HttpPostedFileBase file)
         {
             if (file == null || file.ContentLength == 0)
@@ -713,7 +778,11 @@ namespace KiemTraPA.Web.Controllers
                         try
                         {
                             file.InputStream.Seek(0, SeekOrigin.Begin);
-                            ketQuaOcr = await PdfScanOcrService.OcrFileAsync(file.InputStream);
+                            ketQuaOcr = await ChayCoGioiHanAsync(() => PdfScanOcrService.OcrFileAsync(file.InputStream));
+                        }
+                        catch (HeThongBanException)
+                        {
+                            return Json(new { success = false, message = ThongBaoHeThongBan });
                         }
                         catch (Exception exOcr)
                         {
@@ -766,7 +835,11 @@ namespace KiemTraPA.Web.Controllers
                         try
                         {
                             file.InputStream.Seek(0, SeekOrigin.Begin);
-                            ketQuaOcrDuPhong = await PdfScanOcrService.OcrFileAsync(file.InputStream);
+                            ketQuaOcrDuPhong = await ChayCoGioiHanAsync(() => PdfScanOcrService.OcrFileAsync(file.InputStream));
+                        }
+                        catch (HeThongBanException)
+                        {
+                            return Json(new { success = false, message = ThongBaoHeThongBan });
                         }
                         catch (Exception exOcrDuPhong)
                         {
@@ -878,7 +951,15 @@ namespace KiemTraPA.Web.Controllers
             Cls_Log.WriteAudit(ClaimsHelper.UserId, "GoiAiPhanTichPhuongAn", "PhuongAn", null,
                 "Do dai noi dung gui AI=" + toanVan.Length + " ky tu");
 
-            var ketQua = await OllamaAnmExtractor.PhanTichAsync(toanVan);
+            KetQuaGoiYAi ketQua;
+            try
+            {
+                ketQua = await ChayCoGioiHanAsync(() => OllamaAnmExtractor.PhanTichAsync(toanVan));
+            }
+            catch (HeThongBanException)
+            {
+                return Json(new { success = false, message = ThongBaoHeThongBan });
+            }
 
             if (!ketQua.ThanhCong)
                 return Json(new { success = false, message = ketQua.ThongBaoLoi });
@@ -943,7 +1024,10 @@ namespace KiemTraPA.Web.Controllers
         {
             var list = new List<SelectListItem>();
             if (!khongCoTatCa) list.Add(new SelectListItem { Text = "-- Tất cả đội công tác --", Value = "" });
-            foreach (var d in _sqlDoi.GetList(true))
+            // T2: nguoi khong phai Admin chi thay doi cong tac thuoc don vi minh (truoc day thay ca
+            // ten doi cua moi don vi tren dropdown).
+            bool laAdmin = CoVaiTro("Admin");
+            foreach (var d in _sqlDoi.GetList(true).Where(x => laAdmin || ClaimsHelper.CoQuyenDonVi(x.DonViId)))
             {
                 list.Add(new SelectListItem { Text = d.Ten, Value = d.IdStr, Selected = d.IdStr == selectedId });
             }

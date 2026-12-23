@@ -30,6 +30,10 @@ namespace KiemTraPA.Web.Models
 
         public bool HieuLuc { get; set; }
         public DateTime NgayTao { get; set; }
+
+        /// <summary>C2/T4: bat buoc doi mat khau o lan dang nhap ke tiep (cot TaiKhoan.PhaiDoiMatKhau,
+        /// them o database\23_fix_baocao_donvi.sql). CSDL chua chay script 23 -> false.</summary>
+        public bool PhaiDoiMatKhau { get; set; }
         public string NgayTaoStr => NgayTao.ToString("dd/MM/yyyy HH:mm");
     }
 
@@ -70,6 +74,7 @@ namespace KiemTraPA.Web.Models
 
         [Required(ErrorMessage = "Vui long nhap mat khau")]
         [DataType(DataType.Password)]
+        [StringLength(128, MinimumLength = 8, ErrorMessage = "Mật khẩu phải có từ 8 đến 128 ký tự.")]
         [Display(Name = "Mật khẩu")]
         public string MatKhau { get; set; }
 
@@ -79,5 +84,29 @@ namespace KiemTraPA.Web.Models
 
         [Display(Name = "Đơn vị")]
         public string DonViId { get; set; } // nhan dang string tu dropdown, parse sang long? o Controller
+    }
+
+    /// <summary>C2: ViewModel nguoi dung tu doi mat khau (Views/Account/DoiMatKhau.cshtml).</summary>
+    public class DoiMatKhauViewModel
+    {
+        [Required(ErrorMessage = "Vui lòng nhập mật khẩu hiện tại")]
+        [DataType(DataType.Password)]
+        [Display(Name = "Mật khẩu hiện tại")]
+        public string MatKhauCu { get; set; }
+
+        [Required(ErrorMessage = "Vui lòng nhập mật khẩu mới")]
+        [DataType(DataType.Password)]
+        [StringLength(128, MinimumLength = 8, ErrorMessage = "Mật khẩu mới phải có từ 8 đến 128 ký tự.")]
+        [Display(Name = "Mật khẩu mới")]
+        public string MatKhauMoi { get; set; }
+
+        [Required(ErrorMessage = "Vui lòng nhập lại mật khẩu mới")]
+        [DataType(DataType.Password)]
+        [System.ComponentModel.DataAnnotations.Compare("MatKhauMoi", ErrorMessage = "Hai lần nhập mật khẩu mới không khớp.")]
+        [Display(Name = "Nhập lại mật khẩu mới")]
+        public string XacNhanMatKhauMoi { get; set; }
+
+        /// <summary>True khi bi ep doi (lan dang nhap dau / Admin vua dat lai mat khau).</summary>
+        public bool BatBuoc { get; set; }
     }
 }

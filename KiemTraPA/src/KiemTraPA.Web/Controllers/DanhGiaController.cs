@@ -41,15 +41,29 @@ namespace KiemTraPA.Web.Controllers
 
         /// <summary>
         /// Phan quyen theo don vi: Admin xem tat ca; nguoi khac chi xem ho so cung DonViId.
-        /// Ho so khong gan don vi (DonViId NULL) thi cho phep.
+        /// T3 (ra soat 2026-12-23): ho so KHONG gan don vi (DonViId NULL) chi Admin (dung chung
+        /// ClaimsHelper.CoQuyenDonVi, truoc day cho phep moi nguoi).
         /// </summary>
         private bool CoQuyenDonVi(long? donViIdHoSo)
         {
-            if (CoVaiTro("Admin")) return true;
-            var donViUser = ClaimsHelper.DonViId;
-            if (!donViUser.HasValue) return false;
-            return !donViIdHoSo.HasValue || donViIdHoSo.Value == donViUser.Value;
+            return ClaimsHelper.CoQuyenDonVi(donViIdHoSo);
         }
+
+        /// <summary>
+        /// T5: parse LastModifiedAt client gui len (chuoi round-trip "o"). Tra null neu rong/khong
+        /// parse duoc - caller TU CHOI luu/duyet (truoc day null = bo qua kiem tra tranh chap).
+        /// </summary>
+        private static DateTime? ParseLastModifiedAt(string s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return null;
+            DateTime parsed;
+            if (DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out parsed))
+                return parsed;
+            return null;
+        }
+
+        private const string LoiThieuLastModifiedAt =
+            "Thiếu mốc thời gian phiên bản dữ liệu (trang đã cũ). Vui lòng tải lại trang rồi thao tác lại.";
 
         private static bool TryId(string s, out long id) => long.TryParse(s, out id) && id > 0;
 
@@ -202,15 +216,18 @@ namespace KiemTraPA.Web.Controllers
         /// cu, khong co tham so snapshot) ngoai pham vi sua doi cua agent nay nen khong con duoc goi
         /// o day (van con trong Cls_sqlDanhGia.cs, khong dung toi).
         /// </summary>
+        /// T5: them @KyVongLastModifiedAt (tham so moi co DEFAULT NULL cua sp_DanhGia_Duyet o
+        /// 23_fix_baocao_donvi.sql) - SP tu chan khi lech/thieu va khi nguoi duyet = nguoi danh gia.
         private static void DuyetVaLuuSnapshot(long danhGiaId, long nguoiDuyetId, string ketLuan, string ghiChu,
-            List<ChiTietViewModel> chiTiet)
+            List<ChiTietViewModel> chiTiet, DateTime? kyVongLastModifiedAt)
         {
             Cls_ConnData.ExecuteNonQuery("sp_DanhGia_Duyet",
                 new SqlParameter("@Id", SqlDbType.BigInt) { Value = danhGiaId },
                 new SqlParameter("@NguoiDuyetId", SqlDbType.BigInt) { Value = nguoiDuyetId },
                 new SqlParameter("@KetLuan", SqlDbType.NVarChar, 30) { Value = ketLuan },
                 new SqlParameter("@GhiChuDuyet", SqlDbType.NVarChar, 1000) { Value = (object)ghiChu ?? DBNull.Value },
-                new SqlParameter("@ChiTietSnapshot", SqlDbType.Structured) { TypeName = "dbo.tt_DanhGia_ChiTiet_Snapshot", Value = BuildSnapshotTable(chiTiet) });
+                new SqlParameter("@ChiTietSnapshot", SqlDbType.Structured) { TypeName = "dbo.tt_DanhGia_ChiTiet_Snapshot", Value = BuildSnapshotTable(chiTiet) },
+                new SqlParameter("@KyVongLastModifiedAt", SqlDbType.DateTime) { Value = (object)kyVongLastModifiedAt ?? DBNull.Value });
         }
 
         /// <summary>Chuan hoa dong nhap: KetQua la -> ChuaDuThongTin; MucDo chi giu khi KhongDat.</summary>
@@ -274,7 +291,7 @@ namespace KiemTraPA.Web.Controllers
                 TinhToan = kq,
                 KetLuanHienThi = daDuyet ? h.KetLuan : kq.KetLuanDeXuat,
                 CoQuyenDuyet = h.TrangThai == TrangThaiDanhGia.ChoDuyet && CoVaiTro(RoleDuyet),
-                CoTheSua = h.TrangThai != TrangThaiDanhGia.DaDuyet && CoVaiTro(RoleDanhGia),
+                CoTheSua = h.TrangThai != TrangThaiDanhGia.DaDuyet && h.TrangThai != TrangThaiDanhGia.TraBoSung && CoVaiTro(RoleDanhGia),
                 ChiTiet = dd.ChiTiet.Select(c =>
                 {
                     ChiTietKetQuaTinh t;
@@ -461,7 +478,7 @@ namespace KiemTraPA.Web.Controllers
                 ActionResult loi;
                 var dd = LoadCoQuyen(danhGiaId, out loi);
                 if (dd == null) return loi;
-                if (dd.Header.TrangThai == TrangThaiDanhGia.DaDuyet)
+                if (dd.Header.TrangThai == TrangThaiDanhGia.DaDuyet || dd.Header.TrangThai == TrangThaiDanhGia.TraBoSung)
                     return RedirectToAction("KetQua", new { danhGiaId });
                 return View(TaoViewModel(dd));
             }
@@ -506,19 +523,18 @@ namespace KiemTraPA.Web.Controllers
                 // CultureInfo hien tai co the khong khop, lam kiem tra bi bo qua am tham.
                 // Null/rong (hoi so cu truoc khi co cot LastModifiedAt, hoac lan luu dau tien
                 // ma vi ly do nao con thieu) -> bo qua kiem tra, giu dung hanh vi cu, khong chan luu.
-                DateTime? kyVongLastModifiedAt = null;
-                if (!string.IsNullOrEmpty(req.LastModifiedAt))
-                {
-                    DateTime parsed;
-                    if (DateTime.TryParse(req.LastModifiedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out parsed))
-                        kyVongLastModifiedAt = parsed;
-                }
+                // T5 (ra soat 2026-12-23): BAT BUOC co LastModifiedAt khi LUU (khong con "null = bo qua
+                // kiem tra"). Ngoai le duy nhat: ban ghi cu trong CSDL chua co LastModifiedAt (NULL) -
+                // khi do client cung khong co gia tri de gui; SP 23 tu xu ly truong hop nay.
+                DateTime? kyVongLastModifiedAt = ParseLastModifiedAt(req.LastModifiedAt);
 
                 ActionResult loi;
                 var dd = LoadCoQuyen(req.DanhGiaId, out loi);
                 if (dd == null) return Json(new { success = false, message = "Không tìm thấy đánh giá hoặc không có quyền." });
                 if (dd.Header.TrangThai == TrangThaiDanhGia.DaDuyet)
                     return Json(new { success = false, message = "Đánh giá đã được duyệt, không được sửa." });
+                if (dd.Header.TrangThai == TrangThaiDanhGia.TraBoSung)
+                    return Json(new { success = false, message = "Lần đánh giá này đã trả hồ sơ yêu cầu bổ sung, không sửa tiếp. Khi đơn vị nộp lại sẽ đánh giá lần mới." });
 
                 // Chi nhan dung tap tieu chi cua checklist; dong nao khong gui len thi giu gia tri cu.
                 var guiLen = (req.ChiTiet ?? new List<ChiTietInputModel>())
@@ -538,6 +554,9 @@ namespace KiemTraPA.Web.Controllers
 
                 if (req.ChiTinhThu)
                     return Json(new { success = true, daLuu = false, tomTat = TomTatJson(kq) });
+
+                if (!kyVongLastModifiedAt.HasValue && dd.Header.LastModifiedAt.HasValue)
+                    return Json(new { success = false, message = LoiThieuLastModifiedAt });
 
                 bool hoanTat = req.HoanTat && kq.ChoPhepHoanTat;
                 string trangThai = hoanTat ? TrangThaiDanhGia.ChoDuyet : TrangThaiDanhGia.DangDanhGia;
@@ -578,6 +597,78 @@ namespace KiemTraPA.Web.Controllers
             catch (Exception ex)
             {
                 Cls_Log.LogWrite("DanhGia.LuuChiTiet loi: " + ex);
+                return Json(new { success = false, message = LoiChoNguoiDung(ex) });
+            }
+        }
+
+        // ================================================================ TraHoSoBoSung
+
+        /// <summary>
+        /// Loi nghiep vu (1) - CLAUDE.md muc 7 "Tieu chi 'Chua du thong tin' khong duoc tinh la Dat:
+        /// tra ho so yeu cau bo sung". Truoc day chi co canh bao, khong co thao tac nao. Nay:
+        /// - Chi khi lan danh gia dang o DangDanhGia/ChoDuyet VA (sau khi luu) con >= 1 tieu chi
+        ///   "Chua du thong tin" (tinh lai phia server, khong tin client).
+        /// - Bat buoc ly do (>= 10 ky tu) va LastModifiedAt (chong ghi de).
+        /// - sp_DanhGia_TraBoSung (23_fix_baocao_donvi.sql): DanhGia.TrangThai = 'TraBoSung' (dong
+        ///   lan danh gia nay, lan nop lai se tao LanDanhGia moi de so sanh), ghi GhiChuDuyet = ly do,
+        ///   PhuongAn.TrangThai = 'TraLai'. Ghi nhat ky thao tac.
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = RoleDanhGia)]
+        public ActionResult TraHoSoBoSung(string danhGiaId, string lyDo, string lastModifiedAt)
+        {
+            try
+            {
+                var userId = ClaimsHelper.UserId;
+                if (!userId.HasValue) return Json(new { success = false, message = "Phiên đăng nhập không hợp lệ." });
+
+                ActionResult loi;
+                var dd = LoadCoQuyen(danhGiaId, out loi);
+                if (dd == null) return Json(new { success = false, message = "Không tìm thấy đánh giá hoặc không có quyền." });
+
+                if (dd.Header.TrangThai != TrangThaiDanhGia.DangDanhGia && dd.Header.TrangThai != TrangThaiDanhGia.ChoDuyet)
+                    return Json(new { success = false, message = "Chỉ trả hồ sơ bổ sung khi đánh giá đang làm hoặc chờ duyệt." });
+
+                lyDo = (lyDo ?? "").Trim();
+                if (lyDo.Length < 10)
+                    return Json(new { success = false, message = "Phải ghi rõ lý do / nội dung cần bổ sung (tối thiểu 10 ký tự)." });
+                if (lyDo.Length > 1000) lyDo = lyDo.Substring(0, 1000);
+
+                DateTime? kyVong = ParseLastModifiedAt(lastModifiedAt);
+                if (dd.Header.LastModifiedAt.HasValue && !kyVong.HasValue)
+                    return Json(new { success = false, message = LoiThieuLastModifiedAt });
+
+                // Tinh lai tu du lieu DA LUU trong CSDL (nguoi dung phai Luu nhap truoc).
+                long dgId = Convert.ToInt64(dd.Header.Id);
+                var input = dd.ChiTiet.Select(c => new ChiTietInputModel
+                {
+                    TieuChiId = c.TieuChiId, KetQua = c.KetQua, MucDo = c.MucDo, BangChung = c.BangChung, KhuyenNghi = c.KhuyenNghi
+                }).ToList();
+                var kq = TinhToan(input, dd.ChiTiet, TaoBoiCanh(dd.Header, _sql.GetViPhamLapLai(dgId)));
+                if (!kq.CoThieuThongTin)
+                    return Json(new { success = false, message = "Không còn tiêu chí \"Chưa đủ thông tin\" (theo dữ liệu đã lưu) nên không trả hồ sơ bổ sung. Hãy lưu nháp trước nếu vừa sửa." });
+
+                Cls_ConnData.ExecuteNonQuery("sp_DanhGia_TraBoSung",
+                    new SqlParameter("@Id", SqlDbType.BigInt) { Value = dgId },
+                    new SqlParameter("@LyDo", SqlDbType.NVarChar, 1000) { Value = lyDo },
+                    new SqlParameter("@KyVongLastModifiedAt", SqlDbType.DateTime) { Value = (object)kyVong ?? DBNull.Value });
+
+                var maChuaDu = dd.ChiTiet.Where(c => c.KetQua == KetQuaTieuChi.ChuaDuThongTin).Select(c => c.Ma).ToList();
+                Cls_Log.WriteAudit(userId, "TraHoSoBoSung", "DanhGia", dgId,
+                    "PhuongAnId=" + dd.Header.PhuongAnId + "; SoChuaDuTT=" + kq.SoChuaDuThongTin
+                    + "; TieuChi=" + string.Join(",", maChuaDu) + "; LyDo=" + lyDo);
+
+                return Json(new
+                {
+                    success = true,
+                    message = "Đã trả hồ sơ yêu cầu bổ sung (" + kq.SoChuaDuThongTin + " tiêu chí chưa đủ thông tin).",
+                    redirectUrl = Url.Action("LichSu", new { phuongAnId = dd.Header.PhuongAnId })
+                });
+            }
+            catch (Exception ex)
+            {
+                Cls_Log.LogWrite("DanhGia.TraHoSoBoSung loi: " + ex);
                 return Json(new { success = false, message = LoiChoNguoiDung(ex) });
             }
         }
@@ -623,6 +714,24 @@ namespace KiemTraPA.Web.Controllers
                     return RedirectToAction("KetQua", new { danhGiaId });
                 }
 
+                // T5: tach biet nhiem vu - nguoi lap danh gia KHONG tu duyet danh gia cua minh (ke ca
+                // Admin; neu he thong chi co 1 Admin thi phai tao them tai khoan LanhDaoDuyet).
+                long nguoiDanhGiaId;
+                if (long.TryParse(dd.Header.NguoiDanhGiaId, out nguoiDanhGiaId) && nguoiDanhGiaId == userId.Value)
+                {
+                    TempData["Loi"] = "Người lập đánh giá không được tự duyệt kết luận của chính mình. Cần một lãnh đạo/tài khoản khác duyệt.";
+                    return RedirectToAction("KetQua", new { danhGiaId });
+                }
+
+                // T5: bat buoc LastModifiedAt (trang KetQua gui kem) - chan duyet tren du lieu cu khi
+                // nguoi danh gia vua sua/hoan tat lai sau khi lanh dao mo trang.
+                DateTime? kyVongDuyet = ParseLastModifiedAt(req.LastModifiedAt);
+                if (dd.Header.LastModifiedAt.HasValue && !kyVongDuyet.HasValue)
+                {
+                    TempData["Loi"] = LoiThieuLastModifiedAt;
+                    return RedirectToAction("KetQua", new { danhGiaId });
+                }
+
                 // Tinh lai tu DB (khong tin ket luan client gui len).
                 var vm = TaoViewModel(dd);
                 var kq = vm.TinhToan;
@@ -649,7 +758,7 @@ namespace KiemTraPA.Web.Controllers
                 // vm.ChiTiet duoc tinh TRUOC khi duyet (dd.Header.TrangThai van la ChoDuyet luc nay)
                 // nen dung chinh gia tri "tai thoi diem duyet" can dong bang (Viec 1).
                 DuyetVaLuuSnapshot(Convert.ToInt64(dd.Header.Id), userId.Value, ketLuan,
-                    string.IsNullOrEmpty(ghiChu) ? null : ghiChu, vm.ChiTiet);
+                    string.IsNullOrEmpty(ghiChu) ? null : ghiChu, vm.ChiTiet, kyVongDuyet);
 
                 Cls_Log.WriteAudit(userId, "DuyetDanhGia", "DanhGia", Convert.ToInt64(dd.Header.Id),
                     "KetLuanDeXuat=" + kq.KetLuanDeXuat + "; KetLuanDuyet=" + ketLuan
@@ -746,7 +855,7 @@ namespace KiemTraPA.Web.Controllers
 
                 ViewBag.TrangThaiPhuongAn = trangThaiPA;
                 ViewBag.CoQuyenDanhGia = CoVaiTro(RoleDanhGia);
-                ViewBag.CoDanhGiaDangMo = vm.CacLan.Any(l => l.TrangThai != TrangThaiDanhGia.DaDuyet);
+                ViewBag.CoDanhGiaDangMo = vm.CacLan.Any(l => l.TrangThai != TrangThaiDanhGia.DaDuyet && l.TrangThai != TrangThaiDanhGia.TraBoSung);
                 return View(vm);
             }
             catch (Exception ex)

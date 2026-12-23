@@ -66,16 +66,29 @@ namespace KiemTraPA.Web.Controllers
                 return Json(new { success = false, message = string.IsNullOrEmpty(loi) ? "Dữ liệu không hợp lệ." : loi });
             }
 
+            // T2/T3 (ra soat 2026-12-23): whitelist vai tro + vai tro khac Admin bat buoc co don vi
+            // (tai khoan khong don vi truoc day bi SP hieu @DonViId NULL = "tat ca don vi").
+            string vaiTroTao = (model.VaiTro ?? "").Trim();
+            if (!ClaimsHelper.LaVaiTroHopLe(vaiTroTao))
+                return Json(new { success = false, message = "Vai trò không hợp lệ." });
+
+            long? donViId = null;
+            if (long.TryParse(model.DonViId, out long parsedDonViId) && parsedDonViId > 0)
+                donViId = parsedDonViId;
+            if (vaiTroTao != "Admin" && !donViId.HasValue)
+                return Json(new { success = false, message = "Vai trò khác Quản trị bắt buộc chọn đơn vị." });
+
+            if (string.IsNullOrEmpty(model.MatKhau) || model.MatKhau.Length < 8)
+                return Json(new { success = false, message = "Mật khẩu phải có ít nhất 8 ký tự." });
+
             try
             {
-                long? donViId = null;
-                if (long.TryParse(model.DonViId, out long parsedDonViId) && parsedDonViId > 0)
-                    donViId = parsedDonViId;
-
                 string salt = ClaimsHelper.GenerateSalt();
                 string hash = ClaimsHelper.Hash(model.MatKhau, salt);
 
-                long newId = _sqlTaiKhoan.Insert(model.HoTen, model.Email, model.TenDangNhap, hash, salt, model.VaiTro, donViId);
+                long newId = _sqlTaiKhoan.Insert(model.HoTen, model.Email, model.TenDangNhap, hash, salt, vaiTroTao, donViId);
+                // Mat khau do Admin dat -> nguoi dung phai doi o lan dang nhap dau (C2).
+                _sqlTaiKhoan.SetPhaiDoiMatKhau(newId, true);
 
                 Cls_Log.WriteAudit(ClaimsHelper.UserId, "TaoTaiKhoan", "TaiKhoan", newId, "TenDangNhap: " + model.TenDangNhap);
 
@@ -99,13 +112,23 @@ namespace KiemTraPA.Web.Controllers
             if (string.IsNullOrWhiteSpace(vaiTro))
                 return Json(new { success = false, message = "Vui lòng chọn vai trò." });
 
+            vaiTro = vaiTro.Trim();
+            if (!ClaimsHelper.LaVaiTroHopLe(vaiTro))
+                return Json(new { success = false, message = "Vai trò không hợp lệ." });
+
+            long? donViIdParsed = null;
+            if (long.TryParse(donViId, out long parsedDonViId) && parsedDonViId > 0)
+                donViIdParsed = parsedDonViId;
+            if (vaiTro != "Admin" && !donViIdParsed.HasValue)
+                return Json(new { success = false, message = "Vai trò khác Quản trị bắt buộc chọn đơn vị." });
+
+            if (vaiTro != "Admin" && ClaimsHelper.UserId.HasValue && ClaimsHelper.UserId.Value == idLong)
+                return Json(new { success = false, message = "Không thể tự hạ vai trò Quản trị của tài khoản đang đăng nhập." });
+
             try
             {
-                long? donViIdParsed = null;
-                if (long.TryParse(donViId, out long parsedDonViId) && parsedDonViId > 0)
-                    donViIdParsed = parsedDonViId;
-
                 _sqlTaiKhoan.UpdateVaiTro(idLong, vaiTro, donViIdParsed);
+                MvcApplication.XoaToanBoCacheTrangThai(); // T4: co hieu luc ngay, khong cho 2 phut
 
                 Cls_Log.WriteAudit(ClaimsHelper.UserId, "DoiVaiTroTaiKhoan", "TaiKhoan", idLong, "VaiTro moi: " + vaiTro);
 
@@ -138,6 +161,7 @@ namespace KiemTraPA.Web.Controllers
                 };
                 Cls_ConnData.ExecuteNonQuery("sp_TaiKhoan_UpdateHieuLuc", ps);
 
+                MvcApplication.XoaToanBoCacheTrangThai(); // T4: khoa tai khoan co hieu luc ngay
                 Cls_Log.WriteAudit(ClaimsHelper.UserId, hieuLuc ? "MoKhoaTaiKhoan" : "KhoaTaiKhoan", "TaiKhoan", idLong, null);
 
                 return Json(new { success = true, message = "Cập nhật trạng thái thành công." });
@@ -166,6 +190,13 @@ namespace KiemTraPA.Web.Controllers
                 string hash = ClaimsHelper.Hash(matKhauMoi, salt);
 
                 _sqlTaiKhoan.UpdatePassword(idLong, hash, salt);
+                // C2: mat khau do Admin dat lai -> nguoi dung phai tu doi o lan dang nhap ke tiep
+                // (tru khi Admin tu dat lai cho chinh minh).
+                bool laChinhMinh = ClaimsHelper.UserId.HasValue && ClaimsHelper.UserId.Value == idLong;
+                _sqlTaiKhoan.SetPhaiDoiMatKhau(idLong, !laChinhMinh);
+                MvcApplication.XoaToanBoCacheTrangThai();
+                // #18: mat khau admin lan dau khong con dung -> xoa tep App_Data\admin_mat_khau_lan_dau.txt.
+                Cls_ConnData.XoaTepMatKhauAdminLanDau();
 
                 Cls_Log.WriteAudit(ClaimsHelper.UserId, "DatLaiMatKhau", "TaiKhoan", idLong, null);
 

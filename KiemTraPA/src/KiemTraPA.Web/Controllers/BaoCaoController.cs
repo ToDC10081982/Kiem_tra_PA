@@ -47,18 +47,31 @@ namespace KiemTraPA.Web.Controllers
                 NhomOptions = NhomOptions(nhom)
             };
 
+            // T2 (ra soat 2026-12-23): khong phai Admin + chua gan don vi -> donVi = NULL = "tat ca
+            // don vi" o SP -> truoc day lo bao cao toan he thong. Nay tra rong.
+            if (ClaimsHelper.KhongCoPhamViDonVi)
+            {
+                ViewBag.LoiTaiDuLieu = "Tài khoản của bạn chưa được gán đơn vị nên không xem được báo cáo. Vui lòng liên hệ quản trị.";
+                return View(model);
+            }
+
             try
             {
                 model.DonViOptions = BuildDonViOptions(donVi);
-                model.DoiCongTacOptions = MapDoiCongTacOptions(Cls_sqlBaoCao.GetDoiCongTacList(donVi), doiCongTac);
+                var dsDoi = Cls_sqlBaoCao.GetDoiCongTacList(donVi);
+                model.DoiCongTacOptions = MapDoiCongTacOptions(dsDoi, doiCongTac);
+                // Doi cong tac chon tren bo loc phai thuoc pham vi don vi dang xem (chong IDOR).
+                if (doiCongTac.HasValue && !DoiThuocDanhSach(dsDoi, doiCongTac.Value)) doiCongTac = null;
 
-                var thongKeDonVi = MapThongKeDonVi(Cls_sqlBaoCao.GetThongKeTheoDonVi(tu, den));
-                var chiTietViPham = MapChiTietViPham(Cls_sqlBaoCao.GetChiTietViPham(tu, den, mucDo, nhom));
-                // 2 SP duoi khong nhan @DonViId (17_sp_baocao.sql ngoai pham vi sua cua Agent
-                // nay) -> loc bu o tang ung dung khi khong phai Admin.
+                // T2: loc theo @DonViId (Id) ngay tai SP (23_fix_baocao_donvi.sql) thay vi loc theo
+                // TEN don vi o tang ung dung (2 don vi trung ten / doi ten la lech). Van giu loc bu
+                // theo Id o tang ung dung lam lop phong thu kep khi khong phai Admin.
+                var thongKeDonVi = MapThongKeDonVi(Cls_sqlBaoCao.GetThongKeTheoDonVi(tu, den, donVi));
+                var dtChiTiet = Cls_sqlBaoCao.GetChiTietViPham(tu, den, mucDo, nhom, donVi, doiCongTac);
+                if (!isAdmin) dtChiTiet = CloneLocTheoDonViId(dtChiTiet, donVi);
                 model.ThongKeTheoDonVi = isAdmin ? thongKeDonVi : LocTheoDonViId(thongKeDonVi, x => x.DonViId, donVi);
                 model.ThongKeTheoDoiCongTac = MapThongKeDoiCongTac(Cls_sqlBaoCao.GetThongKeTheoDoiCongTac(tu, den, donVi));
-                model.ChiTietViPham = isAdmin ? chiTietViPham : LocTheoTenDonVi(chiTietViPham, x => x.TenDonVi);
+                model.ChiTietViPham = MapChiTietViPham(dtChiTiet);
             }
             catch (Exception ex)
             {
@@ -83,11 +96,21 @@ namespace KiemTraPA.Web.Controllers
             // Chong IDOR: nguoi dung khong phai Admin chi xuat duoc du lieu don vi minh,
             // du co sua tham so donViId tren request xuat Excel.
             bool isAdmin = ClaimsHelper.CoVaiTro("Admin");
+            long? donVi = isAdmin ? ParseNullableLong(donViId) : ClaimsHelper.DonViId;
+            long? doiCongTac = ParseNullableLong(doiCongTacId);
+
+            if (ClaimsHelper.KhongCoPhamViDonVi)
+                return Content("Tài khoản của bạn chưa được gán đơn vị nên không xuất được báo cáo.");
 
             try
             {
-                DataTable dt = Cls_sqlBaoCao.GetChiTietViPham(tu, den, mucDo, nhom);
-                if (!isAdmin) dt = CloneLocTheoTenDonVi(dt, TenDonViCuaUser());
+                if (doiCongTac.HasValue && !DoiThuocDanhSach(Cls_sqlBaoCao.GetDoiCongTacList(donVi), doiCongTac.Value)) doiCongTac = null;
+
+                DataTable dt = Cls_sqlBaoCao.GetChiTietViPham(tu, den, mucDo, nhom, donVi, doiCongTac);
+                if (!isAdmin) dt = CloneLocTheoDonViId(dt, donVi);
+                // Bo 2 cot Id ky thuat truoc khi xuat Excel.
+                if (dt.Columns.Contains("DonViId")) dt.Columns.Remove("DonViId");
+                if (dt.Columns.Contains("DoiCongTacId")) dt.Columns.Remove("DoiCongTacId");
 
                 // Doi ten cot sang tieng Viet co dau truoc khi xuat, de file Excel de doc.
                 DataTable dtXuat = ChuyenDoiTenCotXuatExcel(dt);
@@ -100,6 +123,7 @@ namespace KiemTraPA.Web.Controllers
                     "BaoCao",
                     null,
                     "Tu " + tu.ToString(DateFormat) + " den " + den.ToString(DateFormat) +
+                        " DonViId=" + (donVi.HasValue ? donVi.Value.ToString(CultureInfo.InvariantCulture) : "(tat ca)") +
                         " MucDo=" + (mucDo ?? "(tat ca)") + " Nhom=" + (nhom ?? "(tat ca)") +
                         " SoDong=" + dt.Rows.Count);
 
@@ -111,8 +135,9 @@ namespace KiemTraPA.Web.Controllers
             catch (Exception ex)
             {
                 Cls_Log.LogWrite("BaoCaoController.XuatExcel loi: " + ex);
-                // Loi file download: tra Content thay vi JSON, khong dua stack trace cho nguoi dung.
-                return Content("Loi khi xuat Excel: " + ex.Message);
+                // Loi file download: tra Content thay vi JSON, KHONG dua ex.Message/stack trace
+                // cho nguoi dung (co the lo ten SP/cau truc CSDL) - chi tiet da ghi log.
+                return Content("Lỗi khi xuất Excel. Vui lòng thử lại hoặc liên hệ quản trị.");
             }
         }
 
@@ -298,17 +323,17 @@ namespace KiemTraPA.Web.Controllers
 
         // ===================== Tien ich dung chung =====================
 
-        /// <summary>Ten don vi cua nguoi dung dang nhap (tra ve null neu khong gan don vi).</summary>
-        private static string TenDonViCuaUser()
+        /// <summary>True neu doiCongTacId nam trong danh sach doi (ket qua sp_BaoCao_GetDoiCongTacList theo pham vi don vi).</summary>
+        private static bool DoiThuocDanhSach(DataTable dsDoi, long doiCongTacId)
         {
-            var id = ClaimsHelper.DonViId;
-            if (!id.HasValue) return null;
-            var item = Cls_DanhMuc.GetDonViList(false)
-                .FirstOrDefault(x => x.Value == id.Value.ToString(CultureInfo.InvariantCulture));
-            return item?.Text;
+            if (dsDoi == null) return false;
+            string idStr = doiCongTacId.ToString(CultureInfo.InvariantCulture);
+            foreach (DataRow r in dsDoi.Rows)
+                if (Convert.ToString(r["Id"]) == idStr) return true;
+            return false;
         }
 
-        /// <summary>Chong IDOR cho sp_BaoCao_ThongKeTheoDonVi (khong co @DonViId - 17_sp_baocao.sql ngoai pham vi sua cua Agent nay).</summary>
+        /// <summary>Lop phong thu kep: loc ket qua sp_BaoCao_ThongKeTheoDonVi theo DonViId cua nguoi dung.</summary>
         private static List<T> LocTheoDonViId<T>(List<T> list, Func<T, string> layDonViId, long? donViUser)
         {
             if (!donViUser.HasValue) return new List<T>();
@@ -316,22 +341,18 @@ namespace KiemTraPA.Web.Controllers
             return list.Where(x => layDonViId(x) == dvStr).ToList();
         }
 
-        /// <summary>Chong IDOR cho sp_BaoCao_ChiTietViPham (khong co @DonViId) - loc theo Ten don vi.</summary>
-        private static List<T> LocTheoTenDonVi<T>(List<T> list, Func<T, string> layTenDonVi)
-        {
-            string tenDonViUser = TenDonViCuaUser();
-            if (string.IsNullOrEmpty(tenDonViUser)) return new List<T>();
-            return list.Where(x => string.Equals(layTenDonVi(x), tenDonViUser, StringComparison.OrdinalIgnoreCase)).ToList();
-        }
-
-        /// <summary>Giong LocTheoTenDonVi nhung thao tac truc tiep tren DataTable (dung cho xuat Excel truoc khi doi ten cot).</summary>
-        private static DataTable CloneLocTheoTenDonVi(DataTable dt, string tenDonViUser)
+        /// <summary>
+        /// Lop phong thu kep cho sp_BaoCao_ChiTietViPham: giu cac dong co DonViId dung bang don vi
+        /// nguoi dung (theo Id, KHONG theo ten nhu truoc). SP cu (chua chay script 23) khong tra cot
+        /// DonViId -> tra bang rong (an toan: khong lo du lieu don vi khac).
+        /// </summary>
+        private static DataTable CloneLocTheoDonViId(DataTable dt, long? donViUser)
         {
             var ketQua = dt.Clone();
-            if (string.IsNullOrEmpty(tenDonViUser) || !dt.Columns.Contains("TenDonVi")) return ketQua;
+            if (!donViUser.HasValue || !dt.Columns.Contains("DonViId")) return ketQua;
             foreach (DataRow r in dt.Rows)
             {
-                if (r["TenDonVi"] != DBNull.Value && string.Equals(Convert.ToString(r["TenDonVi"]), tenDonViUser, StringComparison.OrdinalIgnoreCase))
+                if (r["DonViId"] != DBNull.Value && Convert.ToInt64(r["DonViId"]) == donViUser.Value)
                     ketQua.ImportRow(r);
             }
             return ketQua;

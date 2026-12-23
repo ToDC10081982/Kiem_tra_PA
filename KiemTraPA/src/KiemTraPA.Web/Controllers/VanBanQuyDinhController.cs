@@ -77,6 +77,16 @@ namespace KiemTraPA.Web.Controllers
                 return Json(new { success = false, message = string.IsNullOrEmpty(loi) ? "Dữ liệu không hợp lệ." : loi });
             }
 
+            // C3: DuongDanFile chi duoc la duong dan TUONG DOI toi file .pdf/.docx/.pptx nam ben
+            // trong thu muc quy dinh da cau hinh (khong "..", khong o dia/UNC). File chua co tren
+            // dia van cho luu (co the copy sau) - chi chan duong dan nguy hiem.
+            if (!string.IsNullOrWhiteSpace(model.DuongDanFile))
+            {
+                string loiDuongDan;
+                if (GiaiDuongDanQuyDinh(model.DuongDanFile, out loiDuongDan) == null)
+                    return Json(new { success = false, message = loiDuongDan });
+            }
+
             try
             {
                 long id = _sql.Upsert(model);
@@ -93,20 +103,14 @@ namespace KiemTraPA.Web.Controllers
         }
 
         /// <summary>
-        /// Mo file van ban trong thu muc noi bo quy_dinh_ATTT (duong dan tuong doi luu
-        /// trong DB, dang "quy_dinh_ATTT\...") - chi phuc vu file tu dia cuc bo tren
-        /// server, KHONG dua noi dung hoac duong dan nay qua dich vu AI/dam may cong
-        /// cong (CLAUDE.md muc 3, 12).
+        /// Mo file van ban quy dinh (duong dan tuong doi luu trong DB, dang "quy_dinh_ATTT\...").
+        /// Chi phuc vu file tu dia cuc bo tren server, KHONG dua noi dung/duong dan qua dich vu
+        /// AI/dam may cong cong (CLAUDE.md muc 3, 12).
         ///
-        /// GHI CHU DEPLOY: thu muc quy_dinh_ATTT hien nam o GOC repo (ngang hang voi
-        /// thu muc KiemTraPA/), khong nam trong thu muc goc cua web app
-        /// (KiemTraPA/src/KiemTraPA.Web/). Vi vay Server.MapPath("~/...") se khong tim
-        /// thay file khi publish binh thuong. Ham nay thu lan luot: (1) ~/quy_dinh_ATTT
-        /// trong web app (truong hop sau nay co agent/DevOps copy thu muc do vao App_Data
-        /// hoac vao goc web app luc deploy), (2) di nguoc len tu thu muc goc web app de
-        /// tim thu muc quy_dinh_ATTT cung cap repo (truong hop dev chay tai cho, chua
-        /// deploy rieng). Neu van khong thay, tra 404 va ghi log de kiem tra lai duong
-        /// dan vat ly thuc te tren server khi deploy.
+        /// C3 (ra soat 2026-12-23): truoc day ham tim file thu Server.MapPath roi DI NGUOC 5 cap
+        /// thu muc va Path.Combine voi chuoi trong DB (co the chua ".." hoac duong dan tuyet doi)
+        /// -> Admin (hoac ai sua duoc DB) mo duoc bat ky file nao tren may chu (Web.config...).
+        /// Nay khoa vao DUY NHAT 1 thu muc goc (appSettings QuyDinhRootPath, xem GiaiDuongDanQuyDinh).
         /// </summary>
         public ActionResult MoFile(string ma)
         {
@@ -118,13 +122,18 @@ namespace KiemTraPA.Web.Controllers
                     return HttpNotFound();
                 }
 
-                string duongDanTuongDoi = vb.DuongDanFile.Replace('/', '\\');
-                string duongDanVatLy = TimFileVatLy(duongDanTuongDoi);
-
+                string loi;
+                string duongDanVatLy = GiaiDuongDanQuyDinh(vb.DuongDanFile, out loi);
                 if (duongDanVatLy == null)
                 {
+                    Cls_Log.LogWrite("VanBanQuyDinhController.MoFile: tu choi duong dan cua Ma=" + ma + " (" + loi + ").");
+                    return HttpNotFound();
+                }
+
+                if (!IOFile.Exists(duongDanVatLy))
+                {
                     Cls_Log.LogWrite("VanBanQuyDinhController.MoFile: khong tim thay file vat ly cho Ma=" + ma +
-                        ", DuongDanFile=" + vb.DuongDanFile + ". Kiem tra lai vi tri thu muc quy_dinh_ATTT luc deploy.");
+                        ", DuongDanFile=" + vb.DuongDanFile + ". Kiem tra appSettings QuyDinhRootPath.");
                     return HttpNotFound();
                 }
 
@@ -137,26 +146,67 @@ namespace KiemTraPA.Web.Controllers
             }
         }
 
-        private string TimFileVatLy(string duongDanTuongDoi)
+        private static readonly string[] DuoiFileQuyDinhHopLe = { ".pdf", ".docx", ".pptx" };
+        private const string TienToThuMucQuyDinh = "quy_dinh_ATTT\\";
+
+        /// <summary>
+        /// Thu muc goc DUY NHAT chua file quy dinh: appSettings "QuyDinhRootPath" (tuyet doi, hoac
+        /// tuong doi tinh tu goc web app); de trong -> ..\..\..\quy_dinh_ATTT tu goc web app (goc
+        /// repo khi chay DEV tai cho). Luon tra ve duong dan da chuan hoa, co dau "\" o cuoi.
+        /// </summary>
+        private static string ThuMucGocQuyDinh()
         {
-            // (1) Trong goc web app (truong hop deploy co copy quy_dinh_ATTT vao day).
-            string ungVien1 = Server.MapPath("~/" + duongDanTuongDoi.Replace('\\', '/'));
-            if (IOFile.Exists(ungVien1)) return ungVien1;
+            string goc = System.Web.Hosting.HostingEnvironment.MapPath("~/") ?? AppDomain.CurrentDomain.BaseDirectory;
+            string cauHinh = (System.Configuration.ConfigurationManager.AppSettings["QuyDinhRootPath"] ?? "").Trim();
+            string thuMuc = string.IsNullOrEmpty(cauHinh)
+                ? Path.Combine(goc, "..", "..", "..", "quy_dinh_ATTT")
+                : (Path.IsPathRooted(cauHinh) ? cauHinh : Path.Combine(goc, cauHinh));
+            thuMuc = Path.GetFullPath(thuMuc);
+            if (!thuMuc.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
+                thuMuc += Path.DirectorySeparatorChar;
+            return thuMuc;
+        }
 
-            // (2) Di nguoc len tu goc web app de tim thu muc quy_dinh_ATTT o cap repo
-            // (…/KiemTraPA/src/KiemTraPA.Web -> …/KiemTraPA/src -> …/KiemTraPA -> goc repo).
-            string thuMucHienTai = Server.MapPath("~/");
-            for (int i = 0; i < 5; i++)
+        /// <summary>
+        /// Ghep duong dan tuong doi trong DB vao thu muc goc quy dinh va KIEM TRA: khong rong, khong
+        /// tuyet doi/UNC/ky tu ':' , duoi file thuoc danh sach cho phep, va sau Path.GetFullPath
+        /// van nam BEN TRONG thu muc goc (chan "..\"). Tra null + ly do neu khong hop le.
+        /// Khong kiem tra file co ton tai hay khong (caller tu kiem).
+        /// </summary>
+        public static string GiaiDuongDanQuyDinh(string duongDanTrongDb, out string loi)
+        {
+            loi = null;
+            string tuongDoi = (duongDanTrongDb ?? "").Trim().Replace('/', '\\');
+            if (tuongDoi.Length == 0) { loi = "Đường dẫn file trống."; return null; }
+            if (tuongDoi.Length > 1000) { loi = "Đường dẫn file quá dài."; return null; }
+            if (tuongDoi.StartsWith("\\", StringComparison.Ordinal) || tuongDoi.IndexOf(':') >= 0 || Path.IsPathRooted(tuongDoi))
             {
-                string ungVien2 = Path.Combine(thuMucHienTai, duongDanTuongDoi);
-                if (IOFile.Exists(ungVien2)) return ungVien2;
+                loi = "Chỉ nhận đường dẫn tương đối trong thư mục quy định (vd quy_dinh_ATTT\\ten_file.pdf), không nhận ổ đĩa/đường dẫn tuyệt đối.";
+                return null;
+            }
+            if (tuongDoi.IndexOfAny(Path.GetInvalidPathChars()) >= 0) { loi = "Đường dẫn chứa ký tự không hợp lệ."; return null; }
 
-                var cha = Directory.GetParent(thuMucHienTai);
-                if (cha == null) break;
-                thuMucHienTai = cha.FullName;
+            string duoi = Path.GetExtension(tuongDoi).ToLowerInvariant();
+            if (!DuoiFileQuyDinhHopLe.Contains(duoi))
+            {
+                loi = "Chỉ cho phép file " + string.Join(", ", DuoiFileQuyDinhHopLe) + ".";
+                return null;
             }
 
-            return null;
+            if (tuongDoi.StartsWith(TienToThuMucQuyDinh, StringComparison.OrdinalIgnoreCase))
+                tuongDoi = tuongDoi.Substring(TienToThuMucQuyDinh.Length);
+
+            string goc = ThuMucGocQuyDinh();
+            string day;
+            try { day = Path.GetFullPath(Path.Combine(goc, tuongDoi)); }
+            catch (Exception) { loi = "Đường dẫn file không hợp lệ."; return null; }
+
+            if (!day.StartsWith(goc, StringComparison.OrdinalIgnoreCase))
+            {
+                loi = "Đường dẫn nằm ngoài thư mục văn bản quy định.";
+                return null;
+            }
+            return day;
         }
     }
 }

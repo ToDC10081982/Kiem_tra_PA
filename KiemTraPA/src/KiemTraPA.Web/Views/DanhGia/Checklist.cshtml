@@ -86,6 +86,25 @@
     }
 </div>
 
+@{
+    // Loi nghiep vu (7): cac co khai bao "Khong" (truy cap tu xa, USB) / nha thau trong quyet dinh
+    // tieu chi nao duoc AP DUNG (DieuKienApDung) - neu co duoc dien tu goi y AI thi "Khong" chi la
+    // GOI Y (AI co the bo sot), nguoi danh gia phai tu doi chieu van ban truoc khi cham.
+    var coKhong = new System.Collections.Generic.List<string>();
+    if (!h.TruyCapTuXa) { coKhong.Add("Truy cập từ xa: Không"); }
+    if (!h.SuDungUSB) { coKhong.Add("Sử dụng USB/thiết bị lưu trữ: Không"); }
+    if (string.IsNullOrWhiteSpace(h.NhaThauDoiTac)) { coKhong.Add("Nhà thầu/đối tác: (để trống)"); }
+}
+@if (coKhong.Count > 0)
+{
+    <div class="canh-bao-thieu" id="canhBaoCoAi">
+        <b>Cần người đánh giá xác nhận các cờ khai báo:</b> @string.Join("; ", coKhong).
+        Các cờ này quyết định tiêu chí nào được áp dụng cho hồ sơ. Nếu chúng được điền từ <b>gợi ý AI</b>,
+        giá trị "Không" chỉ là gợi ý (AI có thể bỏ sót) — hãy tự đối chiếu văn bản phương án; nếu sai,
+        sửa hồ sơ rồi bắt đầu đánh giá lại để hệ thống sinh đủ tiêu chí.
+    </div>
+}
+
 <div id="canhBaoThieu" class="canh-bao-thieu" style="@(kq.CoThieuThongTin ? "" : "display:none")">
     <b>@MucDoViPhamCalculator.CanhBaoThieuThongTin</b> — còn <span id="soChuaDu">@kq.SoChuaDuThongTin</span> tiêu chí "Chưa đủ thông tin".
     Không thể hoàn tất đánh giá cho đến khi xử lý hết.
@@ -105,6 +124,8 @@
     {
         <button type="button" class="btn btn-sm btn-primary" id="btnLuu">Lưu nháp</button>
         <button type="button" class="btn btn-sm btn-success" id="btnHoanTat" @(kq.ChoPhepHoanTat ? "" : "disabled")>Hoàn tất đánh giá</button>
+        <button type="button" class="btn btn-sm btn-warning" id="btnTraBoSung" @(kq.CoThieuThongTin ? "" : "disabled")
+                title="Trả hồ sơ cho đơn vị bổ sung khi còn tiêu chí 'Chưa đủ thông tin' (bắt buộc ghi lý do)">Trả hồ sơ bổ sung</button>
     }
     <a class="btn btn-sm btn-default" href="@Url.Action("KetQua", new { danhGiaId = h.Id })">Xem kết quả</a>
 </div>
@@ -214,6 +235,7 @@
         $('#canhBaoThieu').toggle(!!t.coThieuThongTin);
         $('#ketLuanBadge').attr('class', 'badge ' + (t.ketLuanCss || '')).text(t.ketLuanHienThi);
         $('#btnHoanTat').prop('disabled', !t.choPhepHoanTat);
+        $('#btnTraBoSung').prop('disabled', !t.coThieuThongTin);
         $.each(t.chiTiet || [], function (_, c) {
             var $r = $('.tc-row[data-id="' + c.tieuChiId + '"]');
             var $f = $r.find('.md-final').empty();
@@ -290,6 +312,31 @@
             } else {
                 toast(res.message || 'Chưa thể hoàn tất.', res.blocked ? 'warning' : 'error');
             }
+        });
+    });
+
+    // Loi nghiep vu (1): tra ho so yeu cau bo sung khi con tieu chi "Chua du thong tin".
+    // Luu nhap truoc (server tinh lai tu du lieu DA LUU), roi gui ly do + lastModifiedAt moi.
+    $('#btnTraBoSung').on('click', function () {
+        var lyDo = prompt('Nội dung/lý do yêu cầu đơn vị bổ sung (tối thiểu 10 ký tự):', '');
+        if (lyDo === null) return;
+        lyDo = $.trim(lyDo);
+        if (lyDo.length < 10) { toast('Lý do phải có tối thiểu 10 ký tự.', 'warning'); return; }
+        if (!confirm('Lưu checklist hiện tại và trả hồ sơ cho đơn vị bổ sung?')) return;
+        gui(false, false, function (res) {
+            if (!res || !res.daLuu) { toast((res && res.message) || 'Chưa lưu được checklist, chưa trả hồ sơ.', 'error'); return; }
+            loading(true);
+            $.post('@Url.Action("TraHoSoBoSung", "DanhGia")', {
+                __RequestVerificationToken: $('#frmChecklist input[name="__RequestVerificationToken"]').val(),
+                danhGiaId: $('#danhGiaId').val(),
+                lyDo: lyDo,
+                lastModifiedAt: $('#lastModifiedAt').val()
+            }).done(function (r) {
+                toast(r.message || (r.success ? 'Đã trả hồ sơ.' : 'Lỗi.'), r.success ? 'success' : 'error');
+                if (r.success && r.redirectUrl) window.location.href = r.redirectUrl;
+            }).fail(function () {
+                toast('Lỗi kết nối máy chủ, chưa trả hồ sơ.', 'error');
+            }).always(function () { loading(false); });
         });
     });
 

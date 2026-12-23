@@ -25,6 +25,19 @@
         info: 'bi-info-circle-fill'
     };
 
+    /** Thoat ky tu HTML dac biet (chong XSS khi noi chuoi vao HTML). */
+    function escapeHtml(s) {
+        if (s === null || s === undefined) return '';
+        return String(s).replace(/[&<>"'`]/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c];
+        });
+    }
+
+    /** Render DataTables: thoat HTML khi hien thi, giu nguyen du lieu goc cho sap xep/tim kiem. */
+    function dtText(data, type) {
+        return type === 'display' ? escapeHtml(data) : data;
+    }
+
     /**
      * Hien thi toast thong bao.
      * @param {string} message Noi dung thong bao (co the chua HTML don gian).
@@ -48,12 +61,13 @@
         var $toast = $(
             '<div class="toast align-items-center ' + toastClass + ' border-0" role="alert" aria-live="assertive" aria-atomic="true">' +
             '  <div class="d-flex">' +
-            '    <div class="toast-body"><i class="bi ' + icon + ' me-2"></i>' + message + '</div>' +
+            '    <div class="toast-body"><i class="bi ' + escapeHtml(icon) + ' me-2"></i><span class="toast-msg"></span></div>' +
             '    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Đóng"></button>' +
             '  </div>' +
             '</div>'
         );
 
+        $toast.find('.toast-msg').text(message == null ? '' : String(message));
         $container.append($toast);
 
         var toastEl = $toast.get(0);
@@ -122,6 +136,8 @@
     });
 
     // Export ra global scope de cac view/module khac goi duoc.
+    window.escapeHtml = escapeHtml;
+    window.dtText = dtText;
     window.showToast = showToast;
     window.showLoading = showLoading;
     window.hideLoading = hideLoading;

@@ -4,6 +4,7 @@ using System.Configuration;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using KiemTraPA.Web.Helpers;
@@ -178,9 +179,13 @@ namespace KiemTraPA.Web.Services
             var serializer = new JavaScriptSerializer();
             string json = serializer.Serialize(payload);
 
+            // H: chi gui toi may noi bo, khong dung mo hinh dam may, khong theo chuyen huong.
+            string loiCauHinh = SoBoKiemTraService.KiemHostNoiBo(OllamaHost) ?? SoBoKiemTraService.KiemModel(OllamaModel);
+            if (loiCauHinh != null) return new KetQuaGoiYAi { ThanhCong = false, ThongBaoLoi = loiCauHinh };
+
             try
             {
-                using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(TimeoutGiay) })
+                using (var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(TimeoutGiay) })
                 {
                     var content = new StringContent(json, Encoding.UTF8, "application/json");
                     var resp = await client.PostAsync(OllamaHost.TrimEnd('/') + "/api/chat", content);
@@ -188,7 +193,9 @@ namespace KiemTraPA.Web.Services
                     if (!resp.IsSuccessStatusCode)
                     {
                         string body = await resp.Content.ReadAsStringAsync();
-                        Cls_Log.LogWrite("OllamaAnmExtractor: HTTP " + (int)resp.StatusCode + " - " + body);
+                        // Loi nghiep vu (6): KHONG ghi than phan hoi tho vao log (co the chua lai noi
+                        // dung phuong an) - chi do dai + sha256 de doi chieu khi can.
+                        Cls_Log.LogWrite("OllamaAnmExtractor: HTTP " + (int)resp.StatusCode + " - " + MoTaAnToan(body));
                         return new KetQuaGoiYAi { ThanhCong = false, ThongBaoLoi = "Máy chủ AI nội bộ trả lỗi (HTTP " + (int)resp.StatusCode + ")." };
                     }
 
@@ -210,7 +217,7 @@ namespace KiemTraPA.Web.Services
             catch (HttpRequestException ex)
             {
                 Cls_Log.LogWrite("OllamaAnmExtractor: khong ket noi duoc " + OllamaHost + " - " + ex);
-                return new KetQuaGoiYAi { ThanhCong = false, ThongBaoLoi = "Không kết nối được tới máy chủ AI nội bộ (" + OllamaHost + "). Có thể máy không ở trong mạng nội bộ PTC1." };
+                return new KetQuaGoiYAi { ThanhCong = false, ThongBaoLoi = "Không kết nối được tới máy chủ AI nội bộ. Có thể máy không ở trong mạng nội bộ PTC1." };
             }
             catch (Exception ex)
             {
@@ -299,7 +306,9 @@ VĂN BẢN PHƯƠNG ÁN:
             }
             catch (Exception ex)
             {
-                Cls_Log.LogWrite("OllamaAnmExtractor.ParseKetQua loi doc JSON tra ve tu AI: " + ex + " | raw: " + jsonTraLoi);
+                // Loi nghiep vu (6): khong ghi phan hoi AI tho (co the trich nguyen van ho so) vao log.
+                Cls_Log.LogWrite("OllamaAnmExtractor.ParseKetQua loi doc JSON tra ve tu AI: " + ex.GetType().Name + ": " + ex.Message +
+                    " | phan hoi AI: " + MoTaAnToan(jsonTraLoi));
                 return new KetQuaGoiYAi { ThanhCong = false, ThongBaoLoi = "AI trả về dữ liệu không đúng định dạng, không thể đọc gợi ý." };
             }
         }
@@ -325,6 +334,92 @@ VĂN BẢN PHƯƠNG ÁN:
             XacMinhTruong(kq.SuDungUSB, "SuDungUSB", vanBanChuanHoa);
             XacMinhTruong(kq.SaoLuuTruocKhi, "SaoLuuTruocKhi", vanBanChuanHoa);
             XacMinhTruong(kq.CoNhaThauDoiTac, "CoNhaThauDoiTac", vanBanChuanHoa);
+
+            // Loi nghiep vu (6): "Khong" cho 3 co quyet dinh tieu chi ap dung (truy cap tu xa, USB,
+            // nha thau) la ket luan NGUY HIEM neu sai (he thong se bo bot tieu chi nhom A/B/D). Model
+            // nho hay suy "Khong" tu viec van ban KHONG NHAC TOI. Vi vay chi giu "Khong" khi chinh cau
+            // trich dan co PHU DINH TUONG MINH ("khong", "cam", "chua", "nghiem cam"...); nguoc lai
+            // dua ve "KhongRo" de nguoi dung tu xac nhan. SaoLuuTruocKhi khong ap dung quy tac nay
+            // (o do "Khong" bat loi cho ho so, khong lam mat tieu chi).
+            // C4 (phan bien 23/12): phu dinh phai dung CANH tu khoa cua co ("khong su dung USB", "cam truy cap
+            // tu xa", "khong co nha thau"); "USB khong co mat khau" KHONG phai "khong dung USB" -> KhongRo.
+            HaKhongVeKhongRoNeuThieuPhuDinh(kq.TruyCapTuXa, "TruyCapTuXa");
+            HaKhongVeKhongRoNeuThieuPhuDinh(kq.SuDungUSB, "SuDungUSB");
+            HaKhongVeKhongRoNeuThieuPhuDinh(kq.CoNhaThauDoiTac, "CoNhaThauDoiTac");
+
+            // Loi nghiep vu (6): ten nha thau/doi tac AI tra ve phai xuat hien nguyen van trong van ban
+            // (tach theo ";" vi GopKetQuaCacDoan noi nhieu ten bang "; "). Ten khong tim thay -> bo.
+            if (!string.IsNullOrWhiteSpace(kq.NhaThauDoiTacMoTa))
+            {
+                var giuLai = kq.NhaThauDoiTacMoTa
+                    .Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(x => x.Trim())
+                    .Where(x => x.Length > 0 && vanBanChuanHoa.IndexOf(ChuanHoaKhoangTrang(x), StringComparison.OrdinalIgnoreCase) >= 0)
+                    .ToList();
+                if (giuLai.Count == 0)
+                    Cls_Log.LogWrite("OllamaAnmExtractor: 'NhaThauDoiTacMoTa' AI tra ve khong tim thay nguyen van trong van ban goc, da bo.");
+                kq.NhaThauDoiTacMoTa = string.Join("; ", giuLai);
+            }
+        }
+
+        /// <summary>Tu/cum tu phu dinh tuong minh (tieng Viet co dau, khong dau va tieng Anh co ban).</summary>
+        private static readonly Regex PhuDinhTuongMinh = new Regex(
+            @"(?<![\p{L}\p{N}])(không|khong|chưa|chua|cấm|nghiêm cấm|ko|không được|không sử dụng|no|not|none|without)(?![\p{L}\p{N}])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>True neu cau trich co phu dinh tuong minh (xem PhuDinhTuongMinh).</summary>
+        public static bool CoPhuDinhTuongMinh(string bangChung)
+        {
+            if (string.IsNullOrWhiteSpace(bangChung)) return false;
+            return PhuDinhTuongMinh.IsMatch(bangChung.Normalize(NormalizationForm.FormC));
+        }
+
+        private static void HaKhongVeKhongRoNeuThieuPhuDinh(TruongGoiYAi truong, string tenTruong)
+        {
+            if (truong == null) return;
+            if (!string.Equals(truong.GiaTri, "Khong", StringComparison.OrdinalIgnoreCase)) return;
+            if (CoPhuDinhCanhTuKhoa(truong.BangChung, tenTruong)) return;
+            Cls_Log.LogWrite("OllamaAnmExtractor: truong '" + tenTruong + "' AI tra 'Khong' nhung cau trich khong co phu dinh/cam dung canh tu khoa cua co, da ha ve KhongRo.");
+            truong.GiaTri = "KhongRo";
+        }
+
+        // Tu khoa cua tung co (khong dau, chu thuong).
+        private static readonly Dictionary<string, string> TuKhoaCo = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "TruyCapTuXa", @"(?:truy cap|truy nhap|ket noi|dieu khien|thao tac|dang nhap)?\s*tu xa|remote|vpn|teamviewer|ultraviewer|anydesk" },
+            { "SuDungUSB", @"usb|thiet bi luu tru|o cung di dong|o cung ngoai|o dia ngoai|the nho|o flash" },
+            { "CoNhaThauDoiTac", @"nha thau|doi tac|don vi thue ngoai|thue ngoai|don vi ben ngoai|ben thu ba" }
+        };
+
+        // Phu dinh/cam + toi da vai tu dem trong danh sach dong (duoc, phep, su dung, co, ket noi...) roi DEN NGAY tu khoa.
+        private const string PhuDinhDau = @"(?<![a-z0-9])(?:nghiem cam|cam|khong|chua|ko)";
+        private const string TuDem = @"(?:\s+(?:duoc|phep|cho phep|su dung|dung|mang|co|ket noi|cam|thuc hien|tham gia|can|bat ky|bat ki|cac|thiet lap|mo|cua|truy cap|truy nhap|dieu khien|thao tac|dang nhap|qua|bang|lam|hien|thue|moi|nao|toi|vao|su|tham))*";
+
+        /// <summary>
+        /// C4: true neu cau trich co phu dinh/cam DUNG CANH tu khoa cua co (truong): vd "không sử dụng USB",
+        /// "cấm truy cập từ xa", "không có nhà thầu". "USB không có mật khẩu" -> false (phu dinh dung sau, ve
+        /// mat khau). So khong dau, khong phan biet hoa/thuong. Truong la -> dung CoPhuDinhTuongMinh.
+        /// </summary>
+        public static bool CoPhuDinhCanhTuKhoa(string bangChung, string truong)
+        {
+            if (string.IsNullOrWhiteSpace(bangChung)) return false;
+            string tk;
+            if (truong == null || !TuKhoaCo.TryGetValue(truong, out tk)) return CoPhuDinhTuongMinh(bangChung);
+            string t = SoBoLogic.GopKhoangTrang(SoBoLogic.BoDau(bangChung.Normalize(NormalizationForm.FormC)).ToLowerInvariant());
+            t = Regex.Replace(t, @"[^\p{L}\p{N}\s]", " ");
+            t = SoBoLogic.GopKhoangTrang(t);
+            return Regex.IsMatch(t, PhuDinhDau + TuDem + @"\s+(?:" + tk + @")(?![a-z0-9])", RegexOptions.CultureInvariant);
+        }
+
+        /// <summary>Mo ta an toan 1 chuoi de ghi log: do dai + 16 ky tu dau SHA-256 (khong ghi noi dung).</summary>
+        private static string MoTaAnToan(string s)
+        {
+            if (s == null) return "(null)";
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                var hex = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(s))).Replace("-", "").Substring(0, 16).ToLowerInvariant();
+                return "do dai=" + s.Length + " ky tu, sha256=" + hex + "...";
+            }
         }
 
         /// <summary>Xac minh 1 truong TruongGoiYAi, sua tai cho (truong la reference type) neu trich dan khong hop le.</summary>

@@ -15,6 +15,8 @@ namespace KiemTraPA.Web.Models
         public const string DangDanhGia = "DangDanhGia";
         public const string ChoDuyet = "ChoDuyet";
         public const string DaDuyet = "DaDuyet";
+        /// <summary>Loi nghiep vu (1): lan danh gia da dong vi tra ho so yeu cau bo sung (sp_DanhGia_TraBoSung).</summary>
+        public const string TraBoSung = "TraBoSung";
 
         public static string TenHienThi(string t)
         {
@@ -23,6 +25,7 @@ namespace KiemTraPA.Web.Models
                 case DangDanhGia: return "Đang đánh giá";
                 case ChoDuyet: return "Chờ duyệt";
                 case DaDuyet: return "Đã duyệt";
+                case TraBoSung: return "Đã trả hồ sơ bổ sung";
                 default: return t ?? "";
             }
         }
@@ -217,6 +220,8 @@ namespace KiemTraPA.Web.Models
         public string DanhGiaId { get; set; }
         public string KetLuan { get; set; }
         public string GhiChuDuyet { get; set; }
+        /// <summary>T5: DanhGia.LastModifiedAt luc lanh dao mo trang KetQua (chuoi round-trip "o"). Bat buoc.</summary>
+        public string LastModifiedAt { get; set; }
     }
 
     // ---------- Lich su / so sanh giua cac lan nop lai ----------

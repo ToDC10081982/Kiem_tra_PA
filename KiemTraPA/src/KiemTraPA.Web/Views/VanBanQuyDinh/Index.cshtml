@@ -100,16 +100,16 @@
             }
 
             var cols = [
-                { data: 'Ma', defaultContent: '' },
-                { data: 'TenVanBan' },
-                { data: 'SoHieu', defaultContent: '<span class="text-muted">(chưa có)</span>' },
-                { data: 'NgayHieuLucStr', defaultContent: '<span class="text-muted">(chưa xác định)</span>' },
+                { data: 'Ma', defaultContent: '', render: dtText },
+                { data: 'TenVanBan', render: dtText },
+                { data: 'SoHieu', render: function (data, type) { return data ? dtText(data, type) : (type === 'display' ? '<span class="text-muted">(chưa có)</span>' : ''); } },
+                { data: 'NgayHieuLucStr', render: function (data, type) { return data ? dtText(data, type) : (type === 'display' ? '<span class="text-muted">(chưa xác định)</span>' : ''); } },
                 {
                     data: null,
                     render: function (data, type, row) {
                         if (!row.DuongDanFile) return '';
                         var url = '@Url.Action("MoFile", "VanBanQuyDinh")' + '?ma=' + encodeURIComponent(row.Ma);
-                        return '<a href="' + url + '" target="_blank">' + row.TenFileHienThi + '</a>';
+                        return '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener">' + escapeHtml(row.TenFileHienThi) + '</a>';
                     }
                 }
             ];
@@ -120,7 +120,7 @@
                     orderable: false,
                     className: 'text-end',
                     render: function (data, type, row) {
-                        return '<button class="btn btn-sm btn-outline-primary btn-sua" data-id="' + row.Id + '" title="Sửa"><i class="bi bi-pencil"></i></button>';
+                        return '<button class="btn btn-sm btn-outline-primary btn-sua" data-id="' + escapeHtml(row.Id) + '" title="Sửa"><i class="bi bi-pencil"></i></button>';
                     }
                 });
             }

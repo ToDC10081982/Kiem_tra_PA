@@ -50,6 +50,25 @@ namespace KiemTraPA.Web.DataAccess
             Cls_ConnData.ExecuteNonQuery("sp_TaiKhoan_UpdatePassword", ps);
         }
 
+        /// <summary>
+        /// C2: dat co bat buoc doi mat khau (sp_TaiKhoan_SetPhaiDoiMatKhau, 23_fix_baocao_donvi.sql).
+        /// Tra false neu SP chua ton tai (CSDL chua chay script 23) - KHONG nem loi lam hong luong goi.
+        /// </summary>
+        public bool SetPhaiDoiMatKhau(long id, bool phaiDoi)
+        {
+            try
+            {
+                Cls_ConnData.ExecuteNonQuery("sp_TaiKhoan_SetPhaiDoiMatKhau",
+                    new SqlParameter("@Id", id), new SqlParameter("@PhaiDoiMatKhau", phaiDoi));
+                return true;
+            }
+            catch (SqlException ex) when (ex.Number == 2812) // Could not find stored procedure
+            {
+                Cls_Log.LogWrite("Cls_sqlTaiKhoan.SetPhaiDoiMatKhau: chua co sp_TaiKhoan_SetPhaiDoiMatKhau - hay chay database\\23_fix_baocao_donvi.sql.");
+                return false;
+            }
+        }
+
         /// <summary>Lay tai khoan theo ten dang nhap, dung cho man hinh dang nhap. Tra null neu khong tim thay.</summary>
         public TaiKhoanEntity GetByTenDangNhap(string tenDangNhap)
         {
@@ -109,7 +128,10 @@ namespace KiemTraPA.Web.DataAccess
                 DonViId = row["DonViId"] == DBNull.Value ? (long?)null : Convert.ToInt64(row["DonViId"]),
                 TenDonVi = row.Table.Columns.Contains("TenDonVi") && row["TenDonVi"] != DBNull.Value ? row["TenDonVi"].ToString() : null,
                 HieuLuc = row["HieuLuc"] != DBNull.Value && Convert.ToBoolean(row["HieuLuc"]),
-                NgayTao = row["NgayTao"] == DBNull.Value ? DateTime.MinValue : Convert.ToDateTime(row["NgayTao"])
+                NgayTao = row["NgayTao"] == DBNull.Value ? DateTime.MinValue : Convert.ToDateTime(row["NgayTao"]),
+                // Cot moi (23_fix_baocao_donvi.sql) - CSDL chua chay script 23 thi khong co cot -> false.
+                PhaiDoiMatKhau = row.Table.Columns.Contains("PhaiDoiMatKhau") && row["PhaiDoiMatKhau"] != DBNull.Value
+                                 && Convert.ToBoolean(row["PhaiDoiMatKhau"])
             };
         }
     }

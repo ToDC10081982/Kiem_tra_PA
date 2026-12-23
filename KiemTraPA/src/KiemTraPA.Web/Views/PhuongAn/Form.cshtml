@@ -403,20 +403,17 @@
 
         function dongBuoc(b) {
             b = b || {};
-            var xoaBtn = coTheSuaBuoc ? '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger btn-xoa-buoc"><i class="bi bi-trash"></i></button></td>' : '';
-            var ro = coTheSuaBuoc ? '' : 'readonly disabled';
-            return $(
-                '<tr>' +
-                '  <td class="text-center buoc-stt">1</td>' +
-                '  <td><input type="text" class="form-control form-control-sm b-noidung" ' + ro + ' value="' + (b.NoiDung ? $('<div>').text(b.NoiDung).html() : '') + '" /></td>' +
-                '  <td><input type="text" class="form-control form-control-sm b-thoigian" ' + ro + ' value="' + (b.ThoiGian ? $('<div>').text(b.ThoiGian).html() : '') + '" /></td>' +
-                '  <td><input type="text" class="form-control form-control-sm b-nguoiphutrach" ' + ro + ' value="' + (b.NguoiPhuTrach ? $('<div>').text(b.NguoiPhuTrach).html() : '') + '" /></td>' +
-                '  <td><input type="text" class="form-control form-control-sm b-hethongtacdong" ' + ro + ' value="' + (b.HeThongTacDong ? $('<div>').text(b.HeThongTacDong).html() : '') + '" /></td>' +
-                '  <td><input type="text" class="form-control form-control-sm b-thietbisudung" ' + ro + ' value="' + (b.ThietBiSuDung ? $('<div>').text(b.ThietBiSuDung).html() : '') + '" /></td>' +
-                '  <td><input type="text" class="form-control form-control-sm b-kieuketnoi" ' + ro + ' value="' + (b.KieuKetNoi ? $('<div>').text(b.KieuKetNoi).html() : '') + '" /></td>' +
-                xoaBtn +
-                '</tr>'
-            );
+            var xoaBtn = '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger btn-xoa-buoc"><i class="bi bi-trash"></i></button></td>';
+            var $tr = $('<tr>');
+            $tr.append($('<td class="text-center buoc-stt">').text('1'));
+            [['b-noidung', 'NoiDung'], ['b-thoigian', 'ThoiGian'], ['b-nguoiphutrach', 'NguoiPhuTrach'],
+             ['b-hethongtacdong', 'HeThongTacDong'], ['b-thietbisudung', 'ThietBiSuDung'], ['b-kieuketnoi', 'KieuKetNoi']].forEach(function (c) {
+                var $in = $('<input>', { type: 'text', 'class': 'form-control form-control-sm ' + c[0] }).val(b[c[1]] ? b[c[1]] : '');
+                if (!coTheSuaBuoc) $in.prop('readonly', true).prop('disabled', true);
+                $tr.append($('<td>').append($in));
+            });
+            if (coTheSuaBuoc) $tr.append(xoaBtn);
+            return $tr;
         }
 
         function danhSoLaiBuoc() {
@@ -728,7 +725,7 @@
             function dongGoiY(nhan, truong, giaTriApDung, giaTriHienThi, bangChung, apDungFn) {
                 var mauBadge = truong.GiaTri === 'Co' ? 'bg-danger' : (truong.GiaTri === 'Khong' ? 'bg-secondary' : 'bg-warning text-dark');
                 var $dong = $('<div class="d-flex align-items-start gap-2 mb-2 pb-2 border-bottom"></div>');
-                $dong.append($('<div style="min-width:160px"><b>' + nhan + ':</b> <span class="badge ' + mauBadge + '">' + giaTriHienThi + '</span></div>'));
+                $dong.append($('<div style="min-width:160px"><b>' + nhan + ':</b> <span class="badge ' + mauBadge + '">' + escapeHtml(giaTriHienThi) + '</span></div>'));
                 var $giua = $('<div class="flex-grow-1 small text-muted"></div>').text(bangChung ? 'Bằng chứng: "' + bangChung + '"' : 'Văn bản không nhắc đến nội dung này.');
                 $dong.append($giua);
                 if (truong.GiaTri !== 'KhongRo') {
