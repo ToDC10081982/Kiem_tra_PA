@@ -55,7 +55,7 @@ sinh ra, nên:
 Application_Start()`. Nếu bảng `TaiKhoan` đang rỗng, tự tạo:
 
 - Tên đăng nhập: `admin`
-- Mật khẩu: `Admin@123`
+- Mật khẩu: không có mặc định — lấy từ biến môi trường `KIEMTRAPA_ADMIN_PASSWORD` (≥ 8 ký tự) hoặc tệp một lần `App_Data\admin_mat_khau_lan_dau.txt`; bắt buộc đổi ở lần đăng nhập đầu.
 - Vai trò: `Admin`
 
 **PHẢI đổi mật khẩu này ngay sau khi triển khai lần đầu.** Hash dùng PBKDF2
