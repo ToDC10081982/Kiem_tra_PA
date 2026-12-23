@@ -85,12 +85,33 @@ $conn.Close()
 Write-Host "Da dam bao database '$dbName' ton tai tren $localDbInstance." -ForegroundColor Green
 
 $dbConn = "Server=$localDbInstance;Integrated Security=True;Database=$dbName;Connect Timeout=30"
-$scriptFiles = Get-ChildItem (Join-Path $root "database") -Filter "*.sql" | Sort-Object Name
-foreach ($f in $scriptFiles) {
-    Write-Host "  Chay $($f.Name) ..."
-    Invoke-SqlBatchFile -ConnectionString $dbConn -FilePath $f.FullName
+# I/#10 (phan bien 23/12): KHONG chay lai 01_schema.sql (DROP TABLE) tren CSDL da co du lieu.
+$daCoSchema = $false
+$c0 = New-Object System.Data.SqlClient.SqlConnection($dbConn)
+$c0.Open()
+try {
+    $k0 = $c0.CreateCommand()
+    $k0.CommandText = "SELECT CASE WHEN OBJECT_ID(N'dbo.TaiKhoan', N'U') IS NULL THEN 0 ELSE 1 END"
+    $daCoSchema = ([int]$k0.ExecuteScalar()) -eq 1
+} finally { $c0.Close() }
+$chayScript = $true
+if ($daCoSchema) {
+    Write-Host "[CANH BAO] Database '$dbName' DA CO bang du lieu. Chay lai toan bo script se DROP + tao lai bang (01_schema.sql) va MAT HET DU LIEU." -ForegroundColor Yellow
+    Write-Host "Nang cap CSDL dang dung: sao luu truoc, roi chi chay cac script CHUA chay theo database\_THU_TU_CHAY.md (vd 22, 23, 24)." -ForegroundColor Yellow
+    $traLoi = Read-Host "Go dung 'XOA DU LIEU' de van chay lai toan bo (go khac = bo qua buoc chay script, giu du lieu)"
+    if ($traLoi -ne "XOA DU LIEU") {
+        $chayScript = $false
+        Write-Host "Bo qua buoc chay script SQL (giu nguyen du lieu)." -ForegroundColor Green
+    }
 }
-Write-Host "Da chay xong $($scriptFiles.Count) script SQL." -ForegroundColor Green
+if ($chayScript) {
+    $scriptFiles = Get-ChildItem (Join-Path $root "database") -Filter "*.sql" | Sort-Object Name
+    foreach ($f in $scriptFiles) {
+        Write-Host "  Chay $($f.Name) ..."
+        Invoke-SqlBatchFile -ConnectionString $dbConn -FilePath $f.FullName
+    }
+    Write-Host "Da chay xong $($scriptFiles.Count) script SQL." -ForegroundColor Green
+}
 
 $webConfigPath = Join-Path $root "src\KiemTraPA.Web\Web.config"
 [xml]$xml = Get-Content $webConfigPath
@@ -100,4 +121,4 @@ $xml.Save($webConfigPath)
 Write-Host "Da cap nhat Web.config tro ve database vua tao." -ForegroundColor Green
 
 Write-Host ""
-Write-Host "XONG! Chay 'run_iisexpress.bat' de mo phan mem, dang nhap admin / Admin@123." -ForegroundColor Green
+Write-Host "XONG! Chay 'run_iisexpress.bat' de mo phan mem, dang nhap 'admin' bang mat khau trong App_Data\admin_mat_khau_lan_dau.txt (hoac bien KIEMTRAPA_ADMIN_PASSWORD), roi doi mat khau." -ForegroundColor Green

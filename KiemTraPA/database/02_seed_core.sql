@@ -12,7 +12,10 @@
      KiemTraPA.Web.Helpers.ClaimsHelper de bao dam dong bo thuat toan
      hash giua luc seed va luc dang nhap. Tai khoan mac dinh:
          TenDangNhap = admin
-         MatKhau     = Admin@123
+         MatKhau     = (khong co mac dinh: lay tu bien moi truong
+                        KIEMTRAPA_ADMIN_PASSWORD hoac tep mot lan
+                        App_Data\admin_mat_khau_lan_dau.txt; bat buoc doi
+                        o lan dang nhap dau)
          VaiTro      = Admin
      PHAI doi mat khau nay ngay sau khi trien khai production.
    ===================================================================== */

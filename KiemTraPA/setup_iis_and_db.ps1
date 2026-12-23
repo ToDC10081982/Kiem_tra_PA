@@ -111,12 +111,33 @@ $conn.Close()
 Write-Host "Da dam bao database '$dbName' ton tai tren $localDbInstance." -ForegroundColor Green
 
 $dbConn = "Server=$localDbInstance;Integrated Security=True;Database=$dbName"
-$scriptFiles = Get-ChildItem (Join-Path $root "database") -Filter "*.sql" | Sort-Object Name
-foreach ($f in $scriptFiles) {
-    Write-Host "  Chay $($f.Name) ..."
-    Invoke-SqlBatchFile -ConnectionString $dbConn -FilePath $f.FullName
+# I/#10 (phan bien 23/12): KHONG chay lai 01_schema.sql (DROP TABLE) tren CSDL da co du lieu.
+$daCoSchema = $false
+$c0 = New-Object System.Data.SqlClient.SqlConnection($dbConn)
+$c0.Open()
+try {
+    $k0 = $c0.CreateCommand()
+    $k0.CommandText = "SELECT CASE WHEN OBJECT_ID(N'dbo.TaiKhoan', N'U') IS NULL THEN 0 ELSE 1 END"
+    $daCoSchema = ([int]$k0.ExecuteScalar()) -eq 1
+} finally { $c0.Close() }
+$chayScript = $true
+if ($daCoSchema) {
+    Write-Host "[CANH BAO] Database '$dbName' DA CO bang du lieu. Chay lai toan bo script se DROP + tao lai bang (01_schema.sql) va MAT HET DU LIEU." -ForegroundColor Yellow
+    Write-Host "Nang cap CSDL dang dung: sao luu truoc, roi chi chay cac script CHUA chay theo database\_THU_TU_CHAY.md (vd 22, 23, 24)." -ForegroundColor Yellow
+    $traLoi = Read-Host "Go dung 'XOA DU LIEU' de van chay lai toan bo (go khac = bo qua buoc chay script, giu du lieu)"
+    if ($traLoi -ne "XOA DU LIEU") {
+        $chayScript = $false
+        Write-Host "Bo qua buoc chay script SQL (giu nguyen du lieu)." -ForegroundColor Green
+    }
 }
-Write-Host "Da chay xong $($scriptFiles.Count) script SQL." -ForegroundColor Green
+if ($chayScript) {
+    $scriptFiles = Get-ChildItem (Join-Path $root "database") -Filter "*.sql" | Sort-Object Name
+    foreach ($f in $scriptFiles) {
+        Write-Host "  Chay $($f.Name) ..."
+        Invoke-SqlBatchFile -ConnectionString $dbConn -FilePath $f.FullName
+    }
+    Write-Host "Da chay xong $($scriptFiles.Count) script SQL." -ForegroundColor Green
+}
 
 # ---------- Buoc 4: Sua Web.config ----------
 Write-Host "=== Buoc 4/4: Cap nhat connection string trong Web.config ===" -ForegroundColor Cyan
@@ -135,4 +156,4 @@ if ($csNode) {
 
 Write-Host ""
 Write-Host "XONG. Mo trinh duyet: http://localhost:$port/" -ForegroundColor Green
-Write-Host "Dang nhap: admin / Admin@123 (tai khoan nay tu tao luc chay lan dau - doi mat khau ngay)." -ForegroundColor Yellow
+Write-Host "Dang nhap: admin, mat khau lan dau trong App_Data\admin_mat_khau_lan_dau.txt (hoac bien KIEMTRAPA_ADMIN_PASSWORD); bat buoc doi o lan dang nhap dau." -ForegroundColor Yellow

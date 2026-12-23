@@ -20,3 +20,4 @@ quy_dinh_ATTT/*.tmp
 .vs/
 *.DotSettings.user
 Thumbs.db
+__pycache__/

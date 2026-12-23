@@ -50,6 +50,7 @@
     <Reference Include="System.ComponentModel.DataAnnotations" />
     <Reference Include="Microsoft.CSharp" />
     <Reference Include="System.Net.Http" />
+    <Reference Include="System.IO.Compression" />
     <Reference Include="WindowsBase" />
     <Reference Include="System.Web" />
     <Reference Include="System.Web.Abstractions" />
@@ -194,6 +195,14 @@
     <Compile Include="DataAccess\Cls_sqlBaoCao.cs" />
     <Compile Include="Controllers\DashboardController.cs" />
     <Compile Include="Controllers\BaoCaoController.cs" />
+    <!-- API may-goi-may cho Fault_Analysis (api/fa/*, database 22_ + 24_) -->
+    <Compile Include="Models\FaApiModels.cs" />
+    <Compile Include="Helpers\FaApiBaoMat.cs" />
+    <Compile Include="DataAccess\Cls_sqlFaApi.cs" />
+    <Compile Include="Controllers\FaApiController.cs" />
+    <Compile Include="Models\SoBoModels.cs" />
+    <Compile Include="Services\SoBoLogic.cs" />
+    <Compile Include="Services\SoBoKiemTraService.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Web.config" />
@@ -201,6 +210,8 @@
     <Content Include="Views\Web.config" />
     <Content Include="Views\_ViewStart.cshtml" />
     <Content Include="Views\Account\Login.cshtml" />
+    <Content Include="Views\Account\DoiMatKhau.cshtml" />
+    <Content Include="Views\Shared\Error.cshtml" />
     <Content Include="Views\DonVi\Index.cshtml" />
     <Content Include="Views\TaiKhoan\Index.cshtml" />
     <Content Include="Views\Shared\_Layout.cshtml" />
