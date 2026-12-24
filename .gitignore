@@ -27,3 +27,4 @@ KiemTraPA/docker/.env
 KiemTraPA/src/KiemTraPA.Web/App_Data/ketnoi.local.config
 KiemTraPA/tools/
 KiemTraPA/src/KiemTraPA.Web/App_Data/admin_mat_khau_lan_dau.txt
+KiemTraPA/src/KiemTraPA.Web/App_Data/appsettings.local.config
