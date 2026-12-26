@@ -198,6 +198,7 @@
     <!-- API may-goi-may cho Fault_Analysis (api/fa/*, database 22_ + 24_) -->
     <Compile Include="Models\FaApiModels.cs" />
     <Compile Include="Helpers\FaApiBaoMat.cs" />
+    <Compile Include="Helpers\SsoPortal.cs" />
     <Compile Include="DataAccess\Cls_sqlFaApi.cs" />
     <Compile Include="Controllers\FaApiController.cs" />
     <Compile Include="Models\SoBoModels.cs" />
