@@ -175,6 +175,63 @@ namespace KiemTraPA.Web.Controllers
             }
         }
 
+        // GET: /Account/SsoPortal?t=<the>  -- dang nhap mot lan tu cong chung (Portal). Xem Helpers\SsoPortal.
+        // Khong tu tao tai khoan: ten cong phai da anh xa vao TaiKhoan.FaTenDangNhap (dung 1 tai khoan, dang hieu luc).
+        [AllowAnonymous]
+        public ActionResult SsoPortal(string t)
+        {
+            try
+            {
+                string tenCong;
+                long bayGio = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+                Helpers.SsoPortal.KetQua kq = Helpers.SsoPortal.XacThuc(t, bayGio, out tenCong);
+                if (kq != Helpers.SsoPortal.KetQua.HopLe)
+                {
+                    Cls_Log.WriteAudit(null, "DangNhapSsoTuChoi", "TaiKhoan", null, "SSO tu choi: " + kq);
+                    string tb = kq == Helpers.SsoPortal.KetQua.TatSso
+                        ? "Đăng nhập một lần chưa được cấu hình trên máy này. Hãy đăng nhập bằng tài khoản KiemTraPA hoặc báo quản trị."
+                        : kq == Helpers.SsoPortal.KetQua.HetHan || kq == Helpers.SsoPortal.KetQua.DaDung
+                            ? "Liên kết đăng nhập đã hết hạn hoặc đã dùng. Quay lại cổng chung và mở lại KiemTraPA."
+                            : "Liên kết đăng nhập không hợp lệ. Quay lại cổng chung và mở lại KiemTraPA.";
+                    return TrangSso(tb, 400);
+                }
+
+                var ds = new Cls_sqlFaApi().TaiKhoanTheoTenFa(tenCong);
+                if (ds.Count != 1)
+                {
+                    Cls_Log.WriteAudit(null, "DangNhapSsoTuChoi", "TaiKhoan", null,
+                        ds.Count == 0 ? "SSO tu choi: ten cong chua anh xa" : "SSO tu choi: ten cong anh xa mo ho");
+                    return TrangSso(ds.Count == 0
+                        ? "Tài khoản cổng chung của bạn chưa được gán vào KiemTraPA. Nhờ quản trị KiemTraPA gán (cột FaTenDangNhap)."
+                        : "Tài khoản cổng chung của bạn khớp nhiều tài khoản KiemTraPA. Nhờ quản trị sửa lại.", 403);
+                }
+
+                TaiKhoanEntity taiKhoan = _sqlTaiKhoan.GetByTenDangNhap(ds[0].TenDangNhap);
+                if (taiKhoan == null || !taiKhoan.HieuLuc)
+                    return TrangSso("Tài khoản KiemTraPA đã bị khóa. Vui lòng liên hệ quản trị viên.", 403);
+
+                DangNhapThanhCong(taiKhoan, false);
+                Cls_Log.WriteAudit(taiKhoan.Id, "DangNhapSso", "TaiKhoan", taiKhoan.Id, "Dang nhap tu cong chung: " + taiKhoan.TenDangNhap);
+                if (taiKhoan.PhaiDoiMatKhau) return RedirectToAction("DoiMatKhau");
+                return RedirectToAction("Index", "Dashboard");
+            }
+            catch (Exception ex)
+            {
+                Cls_Log.LogWrite("AccountController.SsoPortal loi: " + ex.ToString());
+                return TrangSso("Có lỗi xảy ra khi đăng nhập từ cổng chung. Thử lại sau.", 500);
+            }
+        }
+
+        private ActionResult TrangSso(string thongBao, int ma)
+        {
+            Response.StatusCode = ma;
+            string html = "<!DOCTYPE html><html lang=\"vi\"><head><meta charset=\"utf-8\"><title>KiemTraPA</title></head>" +
+                "<body style=\"font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:15vh auto;padding:0 16px\">" +
+                "<h3>KiemTraPA</h3><p>" + HttpUtility.HtmlEncode(thongBao) + "</p>" +
+                "<p><a href=\"" + Url.Action("Login", "Account") + "\">Đăng nhập bằng tài khoản KiemTraPA</a></p></body></html>";
+            return Content(html, "text/html", Encoding.UTF8);
+        }
+
         // POST: /Account/Logout
         [HttpPost]
         [ValidateAntiForgeryToken]
